@@ -20,6 +20,10 @@ test('one zone shares the board and rail selection, keeps dependencies and survi
   snapshot.projectChats = { [cwd]: 'project' };
   snapshot.plans = [{ owner: 'project', title: 'Dashboard release', createdAt: now, updatedAt: now,
     steps: [{ id: 'schema', title: 'Check schema' }, { id: 'chart', title: 'Test chart', chat: 'demo-dbviz' }] }];
+  const legacyProject = { left: 0, top: 0, width: 680, height: 64 };
+  snapshot.layout.slots = { 'folder:garden-dashboard': {
+    columns: [['project', 'demo-dbviz', 'verify']], earlier: [], frames: { '@project:folder:garden-dashboard': legacyProject },
+  } };
   snapshot.layout.notes = [{ id: 'note:1212abcd', place: { zone: 'folder:garden-dashboard', col: 0, left: 0, top: 190 },
     title: 'Export checks', text: 'Compare chart labels at desktop and mobile widths.', hueIndex: 6, width: 232, height: 100 }];
   // The test build works from the local sample snapshot, with no Electron process or live services.
@@ -82,9 +86,14 @@ test('one zone shares the board and rail selection, keeps dependencies and survi
   await page.waitForTimeout(600);
   await expect(zone.locator('[data-item-id="note:1212abcd"]')).toBeVisible();
   await expect(zone.locator('.infra-chip')).toBeVisible();
-  for (const surface of ['.orchestrator-card', '.wf-map-tile']) {
-    await expect(zone.locator(surface).getByText('Test chart', { exact: true })).toBeVisible();
-  }
+  // A linked plan lives on the orchestrator. Only multi-step workflows add a separate tile.
+  const project = zone.locator('.orchestrator-card');
+  await expect(project.getByText('Test chart', { exact: true })).toBeVisible();
+  await expect(zone.locator('.wf-map-tile')).toHaveCount(0);
+  expect(await project.evaluate((el: HTMLElement) => [el.offsetWidth, el.scrollHeight <= el.clientHeight])).toEqual([232, true]);
+  const box = (await project.boundingBox())!;
+  const last = (await project.getByText('Test chart', { exact: true }).boundingBox())!;
+  expect(last.y + last.height).toBeLessThan(box.y + box.height);
   expect(await cardSlots()).toEqual(slots);
   await capture('02-one-zone.png');
   await sampleCPU('focusedZone');
@@ -216,8 +225,9 @@ test('a focused zone widens sideways and keeps its orchestrator anchored after r
   const project = snapshot.layout.zones.find(z => z.id === id)!;
   project.size = { width: 264, minHeight: 240 };
   const workerId = 'demo-dbviz';
+  const legacy = { left: 370, top: 210, width: 244, height: 96 };
   snapshot.layout.slots = { [id]: { columns: [[workerId]], earlier: [],
-    frames: { ['@project:' + id]: { left: 370, top: 210, width: 244, height: 96 } } } };
+    frames: { ['@project:' + id]: legacy } } };
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await loadFixture(page, snapshot, true);
   await page.goto('http://board.test/');
@@ -228,11 +238,17 @@ test('a focused zone widens sideways and keeps its orchestrator anchored after r
   const handle = zone.getByRole('button', { name: 'Resize garden-dashboard zone width' });
   await expect(handle).toBeVisible();
   expect(await anchor.evaluate(position)).toEqual([0, 0]);
+  const dimensions = () => anchor.evaluate((el: HTMLElement) => ({ width: el.offsetWidth, height: el.offsetHeight }));
+  const before = await dimensions();
+  expect(before.width).toBe(232);
   const projectBox = (await anchor.boundingBox())!;
-  await page.mouse.move(projectBox.x + 12, projectBox.y + 12);
+  // The former resize corner picks up the orchestrator like the rest of its surface.
+  await page.mouse.move(projectBox.x + projectBox.width - 8, projectBox.y + projectBox.height - 8);
   await page.mouse.down();
   await page.mouse.move(projectBox.x + projectBox.width + 40, projectBox.y + 35, { steps: 6 });
-  await expect(zone.locator('.board-item-slot')).toHaveCount(0);
+  await expect(zone.locator('.board-item-slot')).toBeVisible();
+  expect(await dimensions()).toEqual(before);
+  await page.keyboard.press('Escape');
   await page.mouse.up();
   expect(await anchor.evaluate(position)).toEqual([0, 0]);
   await expect(page.locator('.chat-screen')).toHaveCount(0);
@@ -243,9 +259,9 @@ test('a focused zone widens sideways and keeps its orchestrator anchored after r
   await page.mouse.move(grip.x + grip.width / 2 + 94 * scale, grip.y + grip.height / 2 + 20, { steps: 5 });
   await page.mouse.up();
   const size = () => page.evaluate(id => (JSON.parse(localStorage.getItem('fixture-layout')!) as Layout).zones.find(z => z.id === id)?.size, id);
-  await expect.poll(size).toMatchObject({ width: 370, minHeight: 240 }); // The 244 px project card set the initial content width.
+  await expect.poll(size).toMatchObject({ width: 358, minHeight: 240 });
   await handle.press('ArrowRight');
-  await expect.poll(size).toMatchObject({ width: 626, minHeight: 240 });
+  await expect.poll(size).toMatchObject({ width: 614, minHeight: 240 });
   const worker = zone.locator(`[data-card-id="${workerId}"]`);
   const area = (await zone.locator(':scope > .cards').boundingBox())!;
   // Make room on screen for a drop beyond even the widened zone.
@@ -269,8 +285,14 @@ test('a focused zone widens sideways and keeps its orchestrator anchored after r
   await page.reload();
   await expect.poll(() => worker.evaluate(position)).toEqual(right);
   await page.getByRole('button', { name: 'Show all zones', exact: true }).click();
-  await expect.poll(() => worker.evaluate(position)).toEqual(right);
+  // Overview projects parked cards back into their zone. Refocusing restores the signed anchor.
+  await expect.poll(() => worker.evaluate(position)).toEqual([256, 0]);
   expect(await anchor.evaluate(position)).toEqual([0, 0]);
+  await zone.locator('.zone-label .name').dispatchEvent('dblclick');
+  await expect.poll(() => worker.evaluate(position)).toEqual(right);
+  const saved = await page.evaluate(({ id, workerId }) =>
+    (JSON.parse(localStorage.getItem('fixture-layout')!) as Layout).slots?.[id]?.frames?.[workerId], { id, workerId });
+  expect(saved).toEqual({ left: right[0], top: right[1], outside: true });
 });
 
 test('focused project controls follow the zone beside Fit, including over a docked preview', async ({ page }) => {
@@ -285,7 +307,7 @@ test('focused project controls follow the zone beside Fit, including over a dock
     const preview = { url: 'http://fixture.local/', loading: false, canGoBack: false, error: null };
     const bridge: Partial<CanvasBridge> = {
       onSnapshot: cb => { queueMicrotask(() => cb(snapshot)); return () => {}; },
-      layoutOp: async () => {}, onOpenSession: () => () => {}, projectChat: async () => null,
+      layoutOp: async () => {}, onOpenSession: () => () => {}, projectChat: async () => null, existingFolders: async paths => paths,
       accounts: async () => { throw Error('Offline fixture'); }, onAccountsChanged: () => () => {},
       onPreview: () => () => {}, onPreviewZoom: () => () => {},
       onProjectRun: (cwd, cb) => {
@@ -398,7 +420,9 @@ test('focused project controls follow the zone beside Fit, including over a dock
   await reachable();
   await files.click();
   await controls.getByRole('button', { name: 'New session in ' + second }).click();
-  await expect(page.getByRole('combobox', { name: 'Folder', exact: true })).toHaveAttribute('value', root(second));
+  const dialog = page.getByRole('dialog', { name: 'New session' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('combobox', { name: 'Project', exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
   // A wide chat dock plus the expanded drawer leaves only a narrow strip of canvas.
   await page.locator('.rail-row').filter({ hasText: 'Database visualization' }).first().click();

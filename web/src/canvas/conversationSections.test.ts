@@ -88,7 +88,7 @@ describe('conversation sections', () => {
     expect(boxes.get('dependency')!.left).toBeLessThan(boxes.get('working')!.left);
   });
 
-  it('groups previously positioned chats without losing their saved sizes or manual positions', () => {
+  it('uses natural sizes in sections and restores only the manual positions on ungroup', () => {
     const cards = [{ id: 'new', cardH: 80 }, { id: 'gate', cardH: 100 }];
     const frames = { new: { left: 40, top: 0, width: 270, height: 75 }, gate: { left: 0, top: 520, width: 200, height: 90 } };
     const sections = [{ name: 'Priority' as const, families: [['gate']] }, { name: 'Recent conversations' as const, families: [['new']] }];
@@ -98,10 +98,10 @@ describe('conversation sections', () => {
     const gate = grouped.boxes.get('gate')!;
     expect(gate.top).toBe(0);
     expect(gate.top + gate.height).toBeLessThanOrEqual(recent!.box.top);
-    expect(grouped.boxes.get('new')).toMatchObject({ width: 270, height: 75 });
+    expect(grouped.boxes.get('new')).toMatchObject({ width: 232, height: 80 });
     const manual = zoneGeometry(cards, null, [], frames, 460);
-    expect(manual.boxes.get('new')).toEqual(frames.new);
-    expect(manual.boxes.get('gate')).toEqual(frames.gate);
+    expect(manual.boxes.get('new')).toEqual({ left: 40, top: 0, width: 232, height: 80 });
+    expect(manual.boxes.get('gate')).toEqual({ left: 0, top: 520, width: 232, height: 100 });
   });
 
   it('places thread notes with their source and offsets a recent preview below the priority band', () => {

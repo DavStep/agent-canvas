@@ -3,7 +3,6 @@ import { ZoneActionsHost } from '../canvas/zoneFocus.ts';
 import { HatchRule } from '../micro/HatchRule.tsx';
 import { ProjectRun } from '../projectRun/ProjectRun.tsx';
 import { conversationSections, familySections, priorityChat, stateTier, type ShownOrder } from '../canvas/conversationSections.ts';
-import { INFRA_WIDTH } from '../board/zoneGeometry.ts';
 import { useWorkflowSteps } from '../workflows/store.ts';
 import type { BoardInfraTask } from '../canvas/boardInfraTasks.ts';
 import { showsInfraChip } from './InfraChip.tsx';
@@ -22,7 +21,7 @@ import { readSlots } from '../canvas/stackCards.ts';
 import { wrapSlots } from '../canvas/cardSlots.ts';
 import { COLUMN_GAP, COLUMN_STEP, type TileBox } from '../canvas/zoneFlow.ts';
 import { useTileLive } from '../preview/boardTile.ts';
-import { zoneGeometry, PREVIEW_ID, type Box } from '../board/zoneGeometry.ts';
+import { zoneGeometry, PREVIEW_ID } from '../board/zoneGeometry.ts';
 import { useItemLive } from '../board/itemLive.ts';
 import { DropSlot, itemTilesFor, tilePress, ZoneItemsLayer, type MoveTile, type ZoneItem } from '../board/ZoneItems.tsx';
 import { useBoardDeparture } from '../canvas/useBoardDeparture.ts';
@@ -34,12 +33,11 @@ import { projectDraftId } from '../agent/agent.ts';
 import { OrchestratorCard } from './OrchestratorCard.tsx';
 import type { PlanView } from '../../../shared/plans.ts';
 import { Card } from './Card.tsx';
-import { titleOf } from '../briefing.ts';
 import { instant } from '../useClosing.ts';
 import { PANEL_EXIT_MS } from '../useLingering.ts';
 import type { CardWait } from '../links/links.ts';
 import type { SearchHits } from './JumpBox.tsx';
-import type { CardFrame, ZoneSlots } from '../../../shared/cardSlots.ts';
+import type { ZoneSlots } from '../../../shared/cardSlots.ts';
 import { FoldDeck } from './FoldDeck.tsx';
 
 /** A zone's or card's class while a search is typed: ` is-hit` (` is-hit-active` too for the one
@@ -141,7 +139,6 @@ export interface ZoneProps {
   /** Where the cards sit (web/src/canvas/cardSlots.ts): each column's cards here now, and the
       cards in the older group. Without it the cards stack shortest column first. */
   slots?: ZoneSlots;
-  onFrameCard?(id: string, frame: CardFrame): void;
   onResizeStart?(): void;
   /** The label's Tidy: the zone's cards re-ordered by recent activity (with an undo). */
   onTidy?(): void;
@@ -178,48 +175,12 @@ function RenameField({ name, onDone }: { name: string; onDone(name: string | nul
   );
 }
 
-function CardResizeHandle({ id, name, box, hold, preview, save }: {
-  id: string; name: string; box: Box; hold?(): void;
-  preview(frame: CardFrame | null): void; save(frame: CardFrame): void;
-}) {
-  const resized = (dx: number, dy: number): CardFrame => ({
-    outside: box.outside, left: box.left, top: box.top, resizedAt: Date.now(),
-    width: Math.round(Math.max(160, Math.min(2400, box.width + dx))),
-    height: Math.round(Math.max(64, Math.min(2400, box.height + dy))),
-  });
-  const reset = () => save({ outside: box.outside, left: box.left, top: box.top, width: 232, height: 0 });
-  return <button type="button" className="card-resize" data-resize-card={id} aria-label={`Resize ${name}`}
-    style={{ left: box.left + box.width - 18, top: box.top + box.height - 18 }}
-    title="Drag or use arrow keys to resize. Double-click or press Enter to fit contents."
-    onDoubleClick={reset}
-    onPointerDown={e => {
-      if (e.button !== 0) return;
-      const grip = e.currentTarget;
-      const scale = grip.getBoundingClientRect().width / grip.offsetWidth;
-      hold?.();
-      trackDrag(e.nativeEvent, grip, { frameMoves: true,
-        onMove: (x, y) => preview(resized(x / scale, y / scale)),
-        onDrop: (x, y) => { save(resized(x / scale, y / scale)); preview(null); },
-        onCancel: () => preview(null),
-      });
-    }}
-    onKeyDown={e => {
-      if (e.key === 'Enter') { e.preventDefault(); reset(); return; }
-      const delta = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }[e.key];
-      if (!delta) return;
-      e.preventDefault();
-      e.stopPropagation();
-      hold?.();
-      save(resized(delta[0]!, delta[1]!));
-    }}><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" aria-hidden="true"><path d="m2 8 6-6m-2 6 2-2" /></svg></button>;
-}
-
 const NO_BOARDS: BoardRun[] = [];
 const NO_ITEMS: readonly ZoneItem[] = [];
 
 export function Zone({
   bare, scopeLeaving, scopeArrival, onFocusZone, conversations, sectionLinks, orderVersion, projectFolder, zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, onMoveTile, sessions, sessionCount = sessions.length, workingCount = 0, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, orchestratorBoxes, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
-  dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, plans, infraTasks, ref, onFrameCard, onResizeStart,
+  dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, plans, infraTasks, ref, onResizeStart,
 }: ZoneProps) {
   // Returning to an existing zone reveals one surface. Only genuinely new cards
   // arriving later should play their staggered entrances.
@@ -227,7 +188,6 @@ export function Zone({
   const [draftSize, setDraftSize] = useState<ZoneSize | null>(null);
   const sizePreference = draftSize ?? zone.size;
   const limit = sizePreference && zoneColumns(sizePreference.width);
-  const [resizingCard, setResizingCard] = useState<{ id: string; frame: CardFrame } | null>(null);
   const [editing, setEditing] = useState(false);
   const foldKey = 'agent-canvas.older-open.' + zone.id;
   const [foldChoice, setFoldChoice] = useState<boolean | null>(() => {
@@ -404,12 +364,7 @@ export function Zone({
     if (tile.beside && tile.beside === pinnedId && pinSlot) tile.beside = pinSlot;
     return tile;
   }), [boardItems, hand, zone.id, pinnedId, pinSlot, cardH, outside]);
-  const frames = useMemo(() => {
-    const saved = resizingCard ? { ...slots?.frames, [resizingCard.id]: resizingCard.frame } : slots?.frames;
-    if (!saved || !chips.size) return saved;
-    // Keep the manual anchor. Restore the saved full-card size when the chat needs attention.
-    return Object.fromEntries(Object.entries(saved).map(([id, f]) => [id, chips.has(id) ? { ...f, width: INFRA_WIDTH, height: 0 } : f]));
-  }, [slots?.frames, resizingCard, chips]);
+  const frames = slots?.frames;
   // In a manually ordered zone Tidy's persisted slots supply the reading order. Reuse
   // the section dependency sort to keep a family together without adding section headings.
   const packedFamilies = useMemo(() => {
@@ -462,9 +417,8 @@ export function Zone({
   const flags = `${placed ? (glides ? '' : ' is-placing') : ' is-unplaced'}${dropTarget ? ' is-drop' : ''}${moving ? ' is-moving' : ''}${lifted || (held && home) || (hand?.home === zone.id && (hand.over !== undefined || hand.size !== undefined)) ? ' is-lifted' : ''}${searchClass(search, zone.id, search?.zones)}`;
 
   const renderEntry = (id: string) => {
-    const box = movingCard?.id === id ? { ...movingCard.rest!, width: frames?.[id]?.width ?? 232 } : flow.boxes.get(id)!;
-    const style: CSSProperties = { position: 'absolute', left: box.left, top: box.top, width: box.width,
-      height: frames?.[id]?.height || undefined, overflow: frames?.[id]?.height ? 'auto' : undefined };
+    const box = movingCard?.id === id ? movingCard.rest! : flow.boxes.get(id)!;
+    const style: CSSProperties = { position: 'absolute', left: box.left, top: box.top };
     const linked = linkedBoards.find(run => id === `linked:${run.id}`);
     if (linked) return <LinkedBoardCard key={id} ref={cardEls.refFor(id)} style={style} run={linked} byId={sessionsById ?? byId}
       onPointerDown={bare && onCardPointerDown ? e => onCardPointerDown(id, e) : undefined}
@@ -567,7 +521,7 @@ export function Zone({
       aria-label={zone.name}
       data-zone-id={zone.id}
       onPointerDownCapture={onMoveTile && (e => tilePress(boardItems, onMoveTile, e))}
-      data-live-resize={resizingCard || draftSize || hand?.size || live?.size ? '' : undefined}
+      data-live-resize={draftSize || hand?.size || live?.size ? '' : undefined}
       onContextMenu={onMenu && !editing ? (e) => { e.preventDefault(); onMenu({ x: e.clientX, y: e.clientY }); } : undefined}
     >
       <header
@@ -618,17 +572,6 @@ export function Zone({
           <h3>{name}</h3>{divider && <HatchRule />}
         </div>)}
         {flow.columns.map((column, col) => <div className="col" key={col}>{column.map(renderEntry)}</div>)}
-        {onFrameCard && !hand?.over && items.map(({ id }) => {
-          const box = flow.boxes.get(id);
-          if (!box || chips.has(id) || byId.get(id)?.launchStatus || id.startsWith('linked:')) return null;
-          const name = id === pinSlot ? 'Project orchestrator' : byId.has(id) ? titleOf(byId.get(id)!) : 'chat';
-          return <CardResizeHandle key={id} id={id} name={name} box={box} hold={onResizeStart}
-            preview={frame => setResizingCard(frame && { id, frame })}
-            save={frame => {
-              const saved = slots?.frames?.[id];
-              onFrameCard(id, saved?.outside ? { ...frame, outside: true, left: saved.left, top: saved.top } : frame);
-            }} />;
-        })}
       </div>
       {folded.length > 0 && (
         <div className={`zone-earlier${foldShown ? ' is-open' : ''}`}>

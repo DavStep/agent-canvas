@@ -11,6 +11,10 @@ export interface Box { outside?: true; left: number; top: number; width: number;
 export const INFRA_WIDTH = 172;
 export const PREVIEW_ID = '\0preview';
 
+// Every placement, including a parked card, reserves exactly its visible content.
+const cardWidth = (card: StackItem) => card.compact ? INFRA_WIDTH : COLUMN_W;
+const cardSize = (card: StackItem) => ({ width: cardWidth(card), height: card.cardH });
+
 export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles: ItemTile[],
   frames: Record<string, CardFrame> = {}, available = Infinity, sections?: ConversationSection[],
   { heldId, orchestrator, packedFamilies, focused }: { heldId?: string; orchestrator?: string | null; packedFamilies?: string[][]; focused?: boolean } = {}) {
@@ -22,7 +26,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   if (focused) {
     for (const card of cards) {
       const frame = frames[card.id];
-      if (frame?.outside && card.id !== heldId) outside.set(card.id, { ...frame, height: frame.height || card.cardH });
+      if (frame?.outside && card.id !== heldId) outside.set(card.id, { outside: true, left: frame.left, top: frame.top, ...cardSize(card) });
     }
     if (orchestrator && (outside.has(orchestrator) || orchestrator === heldId)) orchestrator = null;
     if (preview?.outside) {
@@ -84,7 +88,9 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   }
   for (const card of cards) {
     const frame = Object.hasOwn(frames, card.id) ? frames[card.id] : undefined;
-    if (!sections && frame && !frame.outside && !frame.sizeOnly && card.id !== heldId && card.id !== orchestrator) fixed.push({ id: card.id, resizedAt: frame.resizedAt ?? 0, box: { ...frame, height: frame.height || card.cardH } });
+    if (!sections && frame && !frame.outside && !('sizeOnly' in frame) && card.id !== heldId && card.id !== orchestrator) {
+      fixed.push({ id: card.id, resizedAt: 0, box: { left: frame.left, top: frame.top, ...cardSize(card) } });
+    }
   }
   let width = 0;
   let height = 0;
@@ -136,19 +142,14 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   }
   // Reserve the project corner before resolving any saved frames, notes or live drop targets.
   const anchor = orchestrator ? cardById.get(orchestrator) : undefined;
-  if (anchor) {
-    const frame = frames[anchor.id];
-    place(anchor.id, { left: 0, top: 0, width: frame?.width ?? COLUMN_W, height: frame?.height || anchor.cardH });
-  }
+  if (anchor) place(anchor.id, { left: 0, top: 0, ...cardSize(anchor) });
   fixed.sort((a, b) => b.resizedAt - a.resizedAt || a.box.top - b.box.top || a.box.left - b.box.left || a.id.localeCompare(b.id));
   for (const entry of fixed) place(entry.id, entry.box);
-  const widthOf = (id: string) => cardById.get(id)?.compact ? INFRA_WIDTH : frames[id]?.width ?? COLUMN_W;
-  const boxOf = (id: string) => ({ width: widthOf(id), height: frames[id]?.height || cardById.get(id)!.cardH });
   // An unsized zone uses its natural card columns, or the space its positioned items
   // already require. Feeding a measured rim back into this calculation prevents shrinkage.
   const naturalColumns = Math.max(1, sections ? Math.min(3, gridCards.length) : gridColumns.length);
   const capacity = Math.max(width, Number.isFinite(available) ? available : naturalColumns * COLUMN_STEP - COLUMN_GAP,
-    ...automatic.map(tile => tile.width), ...gridCards.map(card => widthOf(card.id)));
+    ...automatic.map(tile => tile.width), ...gridCards.map(cardWidth));
   type Group = { id: string; box: Box }[];
   // Cards fill rows in their order; loose notes and previews still take the first free gap.
   let reading: ReadingRow | null = null;
@@ -178,7 +179,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     }
     for (let i = 0; i < members.length; i++) {
       const id = members[i]!;
-      const group = withThreads(id, { left: 0, top: 0, ...boxOf(id) }, capacity);
+      const group = withThreads(id, { left: 0, top: 0, ...cardSize(cardById.get(id)!) }, capacity);
       const w = Math.max(...group.map(g => g.box.left + g.box.width));
       let needed = w;
       if (cardById.get(id)?.compact && !cardById.get(members[i - 1]!)?.compact) {
@@ -239,7 +240,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
       for (const id of column) {
         if (id === heldId || (boxes.has(id) && id !== anchor?.id)) continue;
         if (id !== anchor?.id) {
-          const box = { left: col * COLUMN_STEP, top, ...boxOf(id) };
+          const box = { left: col * COLUMN_STEP, top, ...cardSize(cardById.get(id)!) };
           if (obstacles) place(id, box);
           else put(id, box);
         }

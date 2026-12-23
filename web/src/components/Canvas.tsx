@@ -29,7 +29,7 @@ import { ZoneMenu } from './ZoneMenu.tsx';
 import { focusedBounds, freeItemRects, itemRect, dragZoneAt, gridBounds, gridPlace, zoneOffset } from '../board/geometry.ts';
 import { moveBoardItem } from '../board/moveBoardItem.ts';
 import type { MoveTile, ZoneItem } from '../board/ZoneItems.tsx';
-import { COLUMN_GAP, COLUMN_STEP, COLUMN_W } from '../../../shared/cardSlots.ts';
+import { COLUMN_GAP, COLUMN_STEP } from '../../../shared/cardSlots.ts';
 import { holdItem } from '../canvas/dragItem.ts';
 import { itemLive } from '../board/itemLive.ts';
 import type { CardFrame, ZoneSlots } from '../../../shared/cardSlots.ts';
@@ -100,7 +100,7 @@ export interface CanvasProps {
   onTidyZone?(zoneId: string): void;
   /** A card dropped in a zone at column `col`, before card `before` (null: the column's end). */
   onPlaceCard?(zoneId: string, cardId: string, col: number, before: string | null, frame?: CardFrame): void;
-  onFrameCard?(zoneId: string, id: string, frame: CardFrame): void;
+  onFrameCard?(zoneId: string, id: string, frame: CardFrame | null): void;
   /** Queued runs and their links ("B runs after A", web/src/links): lines, waiting cards, planned cards. */
   runs?: RunView[];
   /** Each agent's plan (shared/plans.ts): a checklist on its orchestrator's card. */
@@ -548,12 +548,6 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
     const w = workspace.getBoundingClientRect();
     if (r.left >= exposedLeft(workspace, w) && r.right <= w.right && r.top >= w.top && r.bottom <= w.bottom) return;
     const zoneId = el.closest<HTMLElement>('.zone')?.dataset.zoneId;
-    if (el.dataset.resizeCard && board.current) {
-      const point = board.current.getBoundingClientRect();
-      const { k } = view.transform;
-      view.centerOn({ x: (r.left - point.left) / k, y: (r.top - point.top) / k, width: r.width / k, height: r.height / k });
-      return;
-    }
     const rect = el.dataset.cardId ? cardRect(el.dataset.cardId ?? '')
       : el.matches('.zone-label, .zone-resize') ? rects.find((z) => z.id === zoneId) : undefined;
     if (rect) view.centerOn(rect);
@@ -604,8 +598,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
         if (place.zone !== scopeId) return;
         if (item.onPlace) { item.onPlace(place); return; }
         // Generated content owns its dimensions. Only its location is manual.
-        onFrameCard?.(scopeId, item.id, { left: place.left!, top: place.top, outside: place.outside,
-          width: COLUMN_W, height: 0, ...(!place.outside && { sizeOnly: true }) });
+        onFrameCard?.(scopeId, item.id, place.outside ? { left: place.left!, top: place.top, outside: true } : null);
       },
     });
   };
@@ -618,11 +611,10 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
     const targetAt = dragZoneAt(root, view.transform.k);
     const rest = { left: el.offsetLeft, top: el.offsetTop };
     const width = el.offsetWidth;
-    const height = el.offsetHeight;
+    const height = el.offsetHeight + (Number(el.dataset.hang) || 0);
     const home = groups.find(g => g.zone.id === from)!.zone;
     const attached = zoneItems?.(home)?.filter(tile => tile.beside && tile.beside === el.dataset.cardId)
       .map(({ id: noteId, width, height }) => ({ id: noteId, width, height, beside: id, col: 0, top: 0 }));
-    const savedHeight = cardSlots?.(from)?.frames?.[id]?.height ?? 0;
     let target: HTMLElement | null = null;
     let over: string | null = from;
     const release = () => {
@@ -654,11 +646,11 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
         release();
         if (!over || !requested || !slot) return;
         const { left, top, outside } = requested.place;
-        const frame = { left: left!, top, outside, width, height: savedHeight };
+        const frame = { left: left!, top, outside };
         // Moving outside keeps the original column and the zone’s ordering mode.
         // Project and linked cards have no assignable session and return to their normal slot.
         if (outside || !session || (grid && sectioned(over) && cardSlots?.(from)?.frames?.[id]?.outside)) {
-          onFrameCard?.(over, id, outside ? frame : { ...frame, sizeOnly: true });
+          onFrameCard?.(over, id, outside ? frame : null);
           return;
         }
 
@@ -722,7 +714,6 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
               zone={zone}
               index={index}
               measuredSize={sizes.get(zone.id)}
-              onFrameCard={onFrameCard && ((id, frame) => onFrameCard(zone.id, id, frame))}
               onResizeStart={view.hold}
               onResize={size => { onLayoutOp({ type: 'resizeZone', id: zone.id, size }).catch((error: Error) => setBoardError(error.message)); }}
               previews={boardPreviews?.(zone)}

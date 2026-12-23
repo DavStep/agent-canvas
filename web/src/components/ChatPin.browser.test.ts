@@ -19,8 +19,7 @@ it.skipIf(!testBrowserReady())('keeps the shared plate and pre-pin header geomet
   const cardProps = { selected: false, now: 0, onSelect() {} };
   const markup = renderToStaticMarkup(h(Fragment, null,
     h('div', { id: 'board' }, [false, true].map(pinned => h('div', { key: String(pinned) },
-      ...states.map(state => h(Card, { key: state, ...cardProps, session: { ...chat, state }, conversation: { pinned } })),
-      h(Card, { ...cardProps, session: chat, conversation: { pinned }, style: { width: 174, height: 100, overflow: 'auto' } })))),
+      states.map(state => h(Card, { key: state, ...cardProps, session: { ...chat, state }, conversation: { pinned } }))))),
     h('div', { className: 'board-sessions' }, h(Rail, { sessions: [chat], layout: { version: 1, zones: [], assignments: {} },
       currentId: '', now: 0, onOpen() {}, onNewSession() {} })),
     h(BoardTotal, { state: 'working', n: 1, label: 'working' }),
@@ -59,7 +58,7 @@ it.skipIf(!testBrowserReady())('keeps the shared plate and pre-pin header geomet
           const mark = card.querySelector('.attention-mark svg')!.getBoundingClientRect();
           const pin = card.querySelector('.chat-pin')?.getBoundingClientRect();
           return { markClear: mark.bottom <= plate.top + .01 && mark.left >= rect.left && mark.width > 0,
-            fixed: card.hasAttribute('data-fixed-size'), pinned: !!pin, idle: card.matches('.is-idle'),
+            pinned: !!pin, idle: card.matches('.is-idle'),
             x: (plate.left - rect.left) / scale, y: (plate.top - rect.top) / scale,
             w: plate.width / scale, h: plate.height / scale, gap: (label.left - plate.right) / scale,
             end: (rect.right - provider.right) / scale, clear: !pin || ((pin.bottom <= provider.top || pin.left >= provider.right - 2.01) && pin.top >= rect.top - 2.01 && pin.right <= rect.right + 2.01) };
@@ -79,7 +78,7 @@ it.skipIf(!testBrowserReady())('keeps the shared plate and pre-pin header geomet
     const plates = await page.locator('.rail-group h2 > .mx, .board-total > .mx, .card-summary > .mx').evaluateAll(elements =>
       elements.map(el => ({ width: getComputedStyle(el).width, height: getComputedStyle(el).height,
         radii: [...el.querySelectorAll(':scope > circle')].map(dot => dot.getAttribute('r')) })));
-    expect(plates).toHaveLength(10);
+    expect(plates).toHaveLength(8);
     for (const plate of plates) expect(plate).toEqual({ width: '15px', height: '15px', radii: Array(9).fill('1.75') });
   } finally {
     await browser.close();

@@ -10,7 +10,6 @@ import { TEST_BROWSER_DIR, testBrowserReady } from '../../../server/browser/test
 const fixture = `
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { useState } from 'react';
 import { Canvas } from './components/Canvas.tsx';
 import { session } from './testSession.ts';
 import '@fontsource/inter/latin-500.css';
@@ -30,15 +29,13 @@ const below = session({ id:'below', name:'Inventory icons' });
 const other = session({ id:'other', name:'Workshop lighting', state:'needs_you', need:'permission', activity:'Allow this change to the workshop lighting?' });
 const root = createRoot(document.querySelector('.workspace'));
 function Board({activity, count}) {
-  const width = Number(location.hash.slice(1));
-  const [frame, setFrame] = useState({ left:0, top:0, width, height:0, sizeOnly:true });
+  const legacy = location.hash === '#legacy';
   const cards = [session({ id:'garden', name:'Improve garden house 3D model', state:'working', rawStatus:'busy',
     provider:'acp', acp:{id:'codex', icon:'codex', name:'Codex'}, model:'GPT-5', safety:'turbo',
     activity, recentSteps:steps.slice(0,count) }), below, other];
-  const slots = { columns:[['garden','other','below']], earlier:[], frames:{garden:frame} };
+  const slots = { columns:[['garden','other','below']], earlier:[], frames:legacy ? {garden:{left:0,top:0,width:160,height:800,sizeOnly:true}} : undefined };
   return <Canvas groups={[{zone,cards}]} layout={layout} sessions={cards} selectedId={null} onSelect={noop}
-    now={300000} view={view} request={null} conversations={conversations} cardSlots={() => slots}
-    onFrameCard={(_, id, next) => setFrame(next)}/>;
+    now={300000} view={view} request={null} conversations={conversations} cardSlots={() => slots}/>;
 }
 window.publish = (activity, count) => flushSync(() => root.render(<Board activity={activity} count={count}/>));
 window.publish('Thinking', 2);
@@ -47,7 +44,6 @@ window.measure = () => {
   const card = box('[data-card-id=garden]');
   return { height:card.height, width:card.width, top:card.top, footer:box('[data-card-id=garden] .board-card-footer').top,
     facts:box('[data-card-id=garden] .board-card-facts').top, counters:box('.card-artifacts').top,
-    grip:box('[data-resize-card=garden]').top,
     below:box('[data-card-id=below]').top, other:box('[data-card-id=other]').top };
 };
 `;
@@ -68,7 +64,7 @@ async function settle(page: Page) {
   });
 }
 
-it.skipIf(!testBrowserReady())('keeps the working card, footer, resize handle and neighbors still as activity changes', async () => {
+it.skipIf(!testBrowserReady())('keeps the working card, footer and neighbors still as activity changes', async () => {
   const bundle = await build({
     stdin: { resolveDir: path.resolve(import.meta.dirname, '..'), loader: 'tsx', contents: fixture },
     bundle: true, write: false, outdir: 'out', jsx: 'automatic', format: 'esm',
@@ -85,15 +81,15 @@ it.skipIf(!testBrowserReady())('keeps the working card, footer, resize handle an
       <!doctype html><div class="workspace" style="height:860px"></div>
       <script>window.canvasArtifacts={onCounts:fn=>fn({garden:{tasks:null,files:4,media:2,walkthrough:true,open:0}})}</script>` }));
     const long = 'Thinking about how to improve the garden house roof and the windows';
-    for (const [width, zoom] of [[232, 1], [160, 0.775]] as const) {
-      await page.goto(`http://canvas.test/?${zoom}#${width}`);
+    for (const [legacy, zoom] of [[false, 1], [true, 0.775]] as const) {
+      await page.goto(`http://canvas.test/?${zoom}#${legacy ? 'legacy' : ''}`);
       await page.addStyleTag({ content: bundle.outputFiles.find(f => f.path.endsWith('.css'))!.text });
       await page.addScriptTag({ type: 'module', content: bundle.outputFiles.find(f => f.path.endsWith('.js'))!.text });
       const card = page.locator('[data-card-id=garden]');
       await card.locator('.chat-pin').waitFor();
       await card.hover();
       const short = await settle(page);
-      expect(short.width).toBeCloseTo(width * zoom);
+      expect(short.width).toBeCloseTo(232 * zoom);
       expect(await card.locator('.title').evaluate(el => el.clientHeight)).toBe(40);
       expect(await page.locator('[data-card-id=other] .is-current > span').evaluate(el => el.clientHeight)).toBe(32);
       const label = card.locator('.run-step.is-current > span');
@@ -121,13 +117,7 @@ it.skipIf(!testBrowserReady())('keeps the working card, footer, resize handle an
       expect(await settle(page)).toEqual(short);
       expect(await card.locator('.run-step').count()).toBe(3);
 
-      // A real resize still changes the saved height. Live updates must respect it.
-      const grip = page.locator('[data-resize-card=garden]');
-      await grip.press('ArrowDown');
-      const resized = await settle(page);
-      expect(resized.height).toBeCloseTo(short.height! + 16 * zoom);
-      await page.evaluate(() => window.publish('Thinking', 0));
-      expect(await settle(page)).toEqual(resized);
+      expect(await page.locator('[data-resize-card]').count()).toBe(0);
       expect(await card.evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
     }
     expect(errors).toEqual([]);

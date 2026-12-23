@@ -88,7 +88,7 @@ export function OrchestratorCard({ ref, onPointerDown, cardId, destination, styl
   const shown = phase === 'gone' ? undefined : plan;
   const excerpt = session && !hasLog && !shown && plainText(session.lastAnswer?.trim() || session.lastPrompt || '');
   const Surface = session ? 'article' : 'div';
-  return <Surface ref={ref} style={style} data-fixed-size={style?.height ? true : undefined} className={`card project-chat-card orchestrator-card${selected ? ' is-selected' : ''}${hit}`}
+  return <Surface ref={ref} style={style} className={`card project-chat-card orchestrator-card${selected ? ' is-selected' : ''}${hit}`}
     data-card-id={cardId} data-note-target={destination ?? cardId} data-hang={others?.length ? boxesHang(others.length) : undefined} aria-current={selected || undefined} tabIndex={-1}
     onPointerDown={onPointerDown && (e => {
       if (!(e.target as Element).closest('button:not(.orchestrator-open), a')) onPointerDown(e);

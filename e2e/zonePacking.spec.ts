@@ -6,7 +6,7 @@ import { loadFixture } from './boardFixture.ts';
 
 test.use({ channel: process.platform === 'darwin' ? 'chrome' : undefined, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
 
-test('Tidy packs a mixed saved zone, restores manual positions, and persists a later drop and resize', async ({ page }) => {
+test('Tidy packs a mixed saved zone, restores manual positions, and persists a later drop at natural size', async ({ page }) => {
   const now = Date.now();
   const snapshot = demoSnapshot(now);
   const zone = snapshot.layout.zones[0]!;
@@ -16,9 +16,8 @@ test('Tidy packs a mixed saved zone, restores manual positions, and persists a l
   snapshot.sessions = ids.map((id, i) => session({ id, name: id, folder, cwd, stateSince: now - i,
     chatKind: id === 'build' ? 'infra' : 'task' }));
   snapshot.projectChats = { [cwd]: 'project' };
-  snapshot.layout.slots = { [id]: { columns: [ids], earlier: [], frames: {
-    worker: { left: 40, top: 840, width: 276, height: 120 },
-  } } };
+  const legacy = { left: 40, top: 840, width: 276, height: 620 };
+  snapshot.layout.slots = { [id]: { columns: [ids], earlier: [], frames: { worker: legacy } } };
   snapshot.layout.notes = [{ id: 'note:11223344', title: 'Report', text: 'Review results', place: { zone: id, col: 0, left: 0, top: 160 },
     height: 600, width: 312, fixedSize: true, hueIndex: 6 }];
   // Active multi-step runs get automatic tiles. Linked checklists stay on their chat cards.
@@ -57,7 +56,9 @@ test('Tidy packs a mixed saved zone, restores manual positions, and persists a l
   await expect(undo).toBeVisible();
   const packed = await frames();
   const card = packed.find(f => f.id === 'worker')!;
-  expect(card).toMatchObject({ w: 276, h: 120 });
+  expect(card.w).toBe(232);
+  expect(card.h).toBeLessThan(legacy.height);
+  expect(card.h).toBe(old.find(f => f.id === 'worker')!.h);
   expect(card.y).toBeLessThan(840);
   expect(packed.map(f => f.id)).toEqual(old.map(f => f.id));
   for (const [i, a] of packed.entries()) {
@@ -86,8 +87,7 @@ test('Tidy packs a mixed saved zone, restores manual positions, and persists a l
   await page.mouse.up();
   const workerFrame = () => frames().then(list => list.find(f => f.id === 'worker'));
   await expect.poll(workerFrame).toMatchObject(drop);
-  await zoneEl.locator('[data-resize-card="worker"]').press('ArrowRight');
-  await expect.poll(workerFrame).toMatchObject({ ...drop, w: 292, h: 120 });
+  await expect(zoneEl.locator('[data-resize-card]')).toHaveCount(0);
   await page.reload();
-  await expect.poll(workerFrame).toMatchObject({ ...drop, w: 292, h: 120 });
+  await expect.poll(workerFrame).toMatchObject({ ...drop, w: 232, h: card.h });
 });

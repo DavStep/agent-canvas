@@ -15,13 +15,8 @@ export const COLUMN_STEP = COLUMN_W + COLUMN_GAP;
 export interface CardFrame {
   /** A focused-board placement independent of columns and Tidy. */
   outside?: true;
-  /** Tidy keeps a resized card's dimensions while choosing its position afresh. */
-  sizeOnly?: true;
-  resizedAt?: number;
   left: number;
   top: number;
-  width: number;
-  height: number;
 }
 
 export interface ZoneSlots {
@@ -50,14 +45,21 @@ const isIdList = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 
 
 const pixel = (n: unknown, min: number, max: number) => typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max;
 const validFrame = (v: unknown): v is CardFrame => isRecord(v)
-  && (v.outside === undefined || (v.outside === true && !v.sizeOnly))
-  && pixel(v.left, v.outside ? -32768 : 0, 32768) && pixel(v.top, v.outside ? -32768 : 0, 32768)
-  && (v.sizeOnly === undefined || v.sizeOnly === true)
-  && (v.resizedAt === undefined || pixel(v.resizedAt, 0, Number.MAX_SAFE_INTEGER))
-  && pixel(v.width, 160, 2400) && (v.height === 0 || pixel(v.height, 64, 2400));
+  && (v.outside === undefined || v.outside === true)
+  && v.sizeOnly === undefined
+  && pixel(v.left, v.outside ? -32768 : 0, 32768) && pixel(v.top, v.outside ? -32768 : 0, 32768);
 
+// Older frames also stored manual dimensions and resize priority. Only the anchor survives.
+// A legacy sizeOnly frame had no anchor at all (Tidy or a return to automatic placement).
 function cleanFrames(value: unknown): Pick<ZoneSlots, 'frames'> {
-  const entries = isRecord(value) ? Object.entries(value).filter((entry): entry is [string, CardFrame] => isId(entry[0]) && validFrame(entry[1])).slice(0, MAX_ZONE_SLOTS) : [];
+  if (!isRecord(value)) return {};
+  const entries: [string, CardFrame][] = [];
+  for (const [id, frame] of Object.entries(value)) {
+    if (!isId(id) || !validFrame(frame)) continue;
+    const { left, top, outside } = frame;
+    entries.push([id, outside ? { left, top, outside } : { left, top }]);
+    if (entries.length === MAX_ZONE_SLOTS) break;
+  }
   return entries.length ? { frames: Object.fromEntries(entries) } : {};
 }
 

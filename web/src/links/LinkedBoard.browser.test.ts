@@ -212,7 +212,7 @@ it.skipIf(!testBrowserReady())('folds launched workers and returns to the callin
     await view.waitFor({state:'detached'});
     const restored = page.locator('.board [data-card-id=w2]');
     await restored.waitFor();
-    expect(await restored.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight])).toEqual([80,-50,310,270]);
+    expect(await restored.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.style.height])).toEqual([80, -50, 232, '']);
     await update('error');
     await checkParent();
     // A direct jump from a different project has no group button in the

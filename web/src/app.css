@@ -262,11 +262,6 @@
 .zone.is-bare .board-item-tile :is(.mb-head, .mb-title, .wf-map-meta, .wf-map > h3, .wf-history > button, .tn-kicker, .tn-title, .run-actions, .board-preview-row > button:first-child) { cursor: grab; }
 .zone > .cards > .col { display: contents; }
 .zone > .cards > :is(.board-item-tile, .board-tile, .board-tile-slot) { left: 0; top: 0; }
-.card-resize { position: absolute; z-index: 2; width: 18px; height: 18px; display: grid; place-items: center;
-  cursor: nwse-resize; touch-action: none; color: var(--muted); border: 0; background: transparent; }
-.card-resize svg { opacity: 0; }
-.zone:is(:hover, :focus-within) .card-resize svg { opacity: 1; }
-.card-resize:focus-visible { outline: 2px solid var(--ring); }
 .zone .col { display: flex; flex-direction: column; gap: 12px; width: 232px; }
 /* The open board preview takes a slot among the cards (canvas/zoneFlow.ts): it sits at the cards
    area's corner (its static place) and its translate puts it in its slot; the columns keep room
@@ -452,7 +447,6 @@
   font: var(--side-title); text-align: left; cursor: pointer; }
 .orchestrator-head .state { margin-top: 2px; }
 .orchestrator-hint { color: var(--muted); font: 400 12px/18px var(--font-sans); }
-.zone .orchestrator-card[data-fixed-size] { min-height: 0; }
 .orchestrator-card .run-steps, .orchestrator-card .project-chat-excerpt { margin-top: 10px; }
 /* The project's other orchestrators (another subscription or model) hang under the card as small
    boxes of their own: outside its surface, so the main one stays the card. BOX_ROW and BOX_GAP in
@@ -568,9 +562,6 @@
 /* A bookmark in the top padding. Leave the plate, creature, pin and card height alone. */
 .attention-mark { display: flex; flex: none; color: var(--needs-ink); }
 .card > .attention-mark { position: absolute; top: -3px; left: 12px; height: 0; pointer-events: none; z-index: 1; }
-.card[data-fixed-size] > .attention-mark { position: sticky; inset: -12px auto auto; margin-block: -12px 12px; }
-.card[data-fixed-size] > .attention-mark svg { height: 12px; }
-.orchestrator-card[data-fixed-size] > .attention-mark { top: -14px; margin-block: -14px 14px; }
 .card.infra-chip > .attention-mark { inset: -3px 0 auto auto; margin: 0; position: absolute; }
 .card.infra-chip > .attention-mark svg { width: 12px; height: 12px; }
 /* The pin caps the card's top-right corner, just past its edges, beside the creature (which draws over its 2px of overlap), so the state plate, age and creature keep their places. */
@@ -580,16 +571,8 @@
   background: color-mix(in srgb, var(--nav-ink) 65%, var(--foreground)); color: var(--background); }
 .chat-pin .dg-pin { width: 15px; height: 15px; }
 .chat-pin .dg-pin circle:not(.on) { fill: currentColor; opacity: .09; }
-/* Resized cards scroll internally. Keep their mark in the same corner while scrolling. */
-.card[data-fixed-size] > .chat-pin-anchor { position: sticky; inset: -12px auto auto; width: 12px;
-  margin-inline: auto -12px; margin-block: -12px 12px; }
-/* A scrolling card clips overflow, so its tab stays inside the corner. */
-.card[data-fixed-size] .chat-pin { width: 12px; height: 23px; border-radius: 6px; }
 /* The creature art is 140% wide; it and its status dot draw over the pin where they meet. */
 .card:has(> .chat-pin-anchor) .card-summary > .cr { z-index: 2; }
-.card[data-fixed-size] .chat-pin .dg-pin { width: 12px; height: 12px; }
-.orchestrator-card[data-fixed-size] > .chat-pin-anchor { inset-block-start: -14px; margin-block: -14px 14px; margin-inline-end: -14px; }
-.orchestrator-card[data-fixed-size] .chat-pin { width: 14px; }
 @media (forced-colors: active) {
   .chat-pin { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .chat-pin .dg-pin .on { fill: currentColor; }

@@ -51,9 +51,24 @@ describe('card slots in the saved layout', () => {
 });
 
 it('round-trips signed outside frames while rejecting malformed and unmarked negative positions', () => {
-  const frame = { outside: true as const, left: -700, top: -150, width: 232, height: 0 };
+  const frame = { outside: true as const, left: -700, top: -150 };
   const op = parseSlotOp({ type: 'setSlots', zoneId: 'a', slots: { columns: [['s']], earlier: [], frames: {
     s: frame, bad: { ...frame, outside: undefined }, huge: { ...frame, top: -32769 }, broken: { ...frame, outside: 'true' },
   } } });
   expect(withCleanSlots(applySlotOp(empty(), op!)).slots?.a?.frames).toEqual({ s: frame });
+});
+
+it('keeps legacy positions through load and IPC, dropping manual sizes, resize priority and size-only records', () => {
+  const old = { left: 22, top: 45, width: 760, height: 920, resizedAt: 1234 };
+  const slots = { columns: [['chat', 'auto']], earlier: [], frames: {
+    chat: old, auto: { ...old, sizeOnly: true }, '@project:a': { ...old, left: -300, outside: true as const },
+  } };
+  const expected = { columns: slots.columns, earlier: [], frames: {
+    chat: { left: 22, top: 45 }, '@project:a': { left: -300, top: 45, outside: true },
+  } };
+  const loaded = withCleanSlots({ ...empty(), slots: { a: slots } });
+  expect(loaded.slots?.a).toEqual(expected);
+  const op = validate.layoutOp({ type: 'setSlots', zoneId: 'a', slots });
+  expect(op).toEqual({ type: 'setSlots', zoneId: 'a', slots: expected });
+  expect(applyLayoutOp(loaded, op)).toBe(loaded);
 });

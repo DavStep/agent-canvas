@@ -12,7 +12,7 @@
 //   right, row by row; a drag puts a card in a slot.
 // Layouts saved before slots existed keep the order they showed: it is frozen as the slots.
 import type { SessionView } from '../../../shared/types.ts';
-import { COLUMN_W, cleanZoneSlots, sameSlots, type ZoneSlots } from '../../../shared/cardSlots.ts';
+import { cleanZoneSlots, sameSlots, type ZoneSlots } from '../../../shared/cardSlots.ts';
 import { sortCards, type Interactions } from '../order.ts';
 import { stackCards } from './stackCards.ts';
 
@@ -135,10 +135,7 @@ export function tidyZone(slots: ZoneSlots, cards: SessionView[], ctx: Pick<Arran
   outside.forEach((s, i) => columns[i % columns.length]!.push(s.id));
   const folded = new Set(cards.filter(aged).map((s) => s.id));
   const earlier = [...slots.earlier.filter((id) => folded.has(id)), ...cards.filter((s) => folded.has(s.id) && !slots.earlier.includes(s.id)).sort(recentFirst).map((s) => s.id)];
-  // A later drag/resize writes a normal anchored frame again. Tidy retains custom sizes.
-  const frames = Object.fromEntries(Object.entries(slots.frames ?? {})
-    .filter(([, frame]) => frame.outside || frame.width !== COLUMN_W || frame.height)
-    .map(([id, frame]) => [id, frame.outside ? frame : { ...frame, sizeOnly: true as const }]));
+  const frames = Object.fromEntries(Object.entries(slots.frames ?? {}).filter(([, frame]) => frame.outside));
   return cleanZoneSlots({ columns, earlier: earlier.filter((id) => present.has(id)), packed: true, frames });
 }
 

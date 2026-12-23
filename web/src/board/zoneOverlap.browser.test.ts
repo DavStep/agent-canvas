@@ -29,7 +29,8 @@ const transform = { x:315, y:24, k:1.134 };
 const noop = () => {};
 const view = { transform, watch(fn) { fn(transform); return noop; }, fit:noop, glideTo:noop, hold:noop, panAtEdge:noop, centerOn:noop };
 const initial = { columns:[['wheel','vip'],['daily'],['season']], earlier:['older'], frames:{
-  vip:{ left:255, top:-3, outside:true, width:232, height:211 },
+  vip:{ left:255, top:-3, outside:true, width:232, height:440 },
+  '@project:z':{left:0,top:0,width:232,height:98},
   wheel:{ left:256, top:42, width:346, height:282, sizeOnly:true }
 } };
 const tiles = [{id:'run', outside:true, left:-266, top:0, col:0, width:240, height:368,
@@ -65,7 +66,7 @@ async function settle(page: Page) {
   });
 }
 
-it.skipIf(!testBrowserReady()).each([false, true])('keeps focused chats clear after resize, reopen, Tidy and overview (marked and pinned: %s)', async marked => {
+it.skipIf(!testBrowserReady()).each([false, true])('keeps focused chats clear after loading stretched cards, Tidy, overview and drag (marked and pinned: %s)', async marked => {
   const src = path.resolve(import.meta.dirname, '..');
   const bundle = await build({
     stdin: { contents: fixture(marked), loader: 'tsx', resolveDir: src },
@@ -116,26 +117,38 @@ it.skipIf(!testBrowserReady()).each([false, true])('keeps focused chats clear af
     }
     await open();
     const initial = await check('initial');
+    expect(await page.locator('[data-resize-card], .card-resize, .card[data-fixed-size]').count()).toBe(0);
+    const project = page.locator('.orchestrator-card');
+    for (const card of [project, vip, wheel, page.locator('[data-card-id=daily]')]) {
+      expect(await card.evaluate((el: HTMLElement) => [el.offsetWidth, el.style.height, el.scrollHeight <= el.clientHeight])).toEqual([232, '', true]);
+    }
+    expect(initial.height).toBeLessThan(211 * 1.134);
     const wheelStart = (await wheel.boundingBox())!;
     expect(wheelStart.x - (initial.x + initial.width)).toBeCloseTo(24 * 1.134);
     await wheel.click();
     await page.locator('[data-card-id=wheel].is-selected').waitFor();
     expect(await check('selection')).toEqual(initial);
-    const grip = page.locator('[data-resize-card=vip]');
-    await grip.press('ArrowDown');
-    await grip.press('ArrowRight');
-    const resized = await check('resize');
-    expect(resized.height).toBeGreaterThan(initial.height);
-    expect((await wheel.boundingBox())!.x).toBeGreaterThan(wheelStart.x);
+    // Former grip coordinates belong to the card. A click opens it without writing a frame.
+    for (const card of [project, vip]) {
+      const r = (await card.boundingBox())!;
+      const x = r.x + r.width - 9, y = r.y + r.height - 9;
+      expect(await card.evaluate((el, p) => {
+        const hit = document.elementFromPoint(p.x, p.y)!;
+        return el.contains(hit) && !getComputedStyle(hit).cursor.includes('resize');
+      }, { x, y })).toBe(true);
+      await page.mouse.click(x, y);
+      expect(await card.getAttribute('aria-current')).toBe('true');
+    }
+    expect(await page.evaluate(() => localStorage.getItem('slots'))).toBeNull();
     await open();
-    expect(await check('reopen')).toEqual(resized);
+    expect(await check('reopen')).toEqual(initial);
     await page.locator('.zone-tidy').click();
-    expect(await check('Tidy')).toEqual(resized);
+    expect(await check('Tidy')).toEqual(initial);
     const grid = page.locator('.zone > .cards');
     const pickup = await grid.evaluate(el => [el.clientWidth, el.clientHeight]);
-    await page.mouse.move(resized.x + 42, resized.y + 46);
+    await page.mouse.move(initial.x + initial.width - 9, initial.y + initial.height - 9);
     await page.mouse.down();
-    await page.mouse.move(resized.x + 60, resized.y + 200, { steps: 4 });
+    await page.mouse.move(initial.x + 60, initial.y + 200, { steps: 4 });
     await page.locator('.card.is-dragging').waitFor();
     await page.locator('.cards[data-grid-drag]').waitFor();
     // Local size properties reach the drop outline without cascading into card artwork.
@@ -147,12 +160,12 @@ it.skipIf(!testBrowserReady()).each([false, true])('keeps focused chats clear af
     expect(await vip.evaluate(el => getComputedStyle(el).cursor)).toBe('grabbing');
     await page.keyboard.press('Escape');
     await page.mouse.up();
-    expect(await check('cancel')).toEqual(resized);
+    expect(await check('cancel')).toEqual(initial);
     expect(await vip.getAttribute('data-drag-grip')).toBeNull();
     await page.click('#scope');
     await check('overview');
     await page.click('#scope');
-    expect(await check('refocus')).toEqual(resized);
+    expect(await check('refocus')).toEqual(initial);
 
     // Return to the grid, then park it again with just its top edge over the rim.
     async function dragTo(from: typeof initial, x: number, y: number) {
@@ -164,12 +177,14 @@ it.skipIf(!testBrowserReady()).each([false, true])('keeps focused chats clear af
       await page.mouse.move(x + 42, y + 46, { steps: 5 });
       await page.mouse.up();
     }
-    await dragTo(resized, resized.x, resized.y + 100);
+    await dragTo(initial, initial.x, initial.y + 100);
     const inside = await check('back inside');
-    expect(await page.evaluate(() => JSON.parse(localStorage.slots).frames.vip.outside)).toBeUndefined();
-    await dragTo(inside, resized.x, resized.y);
-    expect(await check('fresh drop')).toEqual(resized);
-    expect(await page.evaluate(() => JSON.parse(localStorage.slots).frames.vip.outside)).toBe(true);
+    expect(await page.evaluate(() => JSON.parse(localStorage.slots).frames?.vip)).toBeUndefined();
+    await dragTo(inside, initial.x, initial.y);
+    expect(await check('fresh drop')).toEqual(initial);
+    expect(await page.evaluate(() => JSON.parse(localStorage.slots).frames.vip)).toEqual({ outside: true, left: 255, top: -3 });
+    await open();
+    expect(await check('reload after drag')).toEqual(initial);
     expect(errors).toEqual([]);
   } finally { await browser.close(); }
 }, 20000);

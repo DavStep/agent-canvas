@@ -210,7 +210,6 @@ export function Card({
     <article
       ref={ref}
       className={`card ${shown.card}${infra ? ' infra-chip' : ''}${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${wait ? `${wait.kind === 'message' ? ' has-queued' : ' is-waiting'}${wait.blocked ? ' is-blocked' : ''}` : ''}${searchClass}`}
-      data-fixed-size={style?.height ? true : undefined}
       style={{ ...style, width: infra ? INFRA_WIDTH : style?.width, '--i': stagger } as CSSProperties}
       data-card-id={s.id}
       data-launched={s.launchKey ? true : undefined}

@@ -303,7 +303,7 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
         // A mind board tile scrolls its own board while the board runs past it (BoardEditor).
         const board = e.target.closest<HTMLElement>('.mb-tile .mb-viewport');
         if (board && !hasBoardWheel(el) && (board.scrollHeight > board.clientHeight + 1 || board.scrollWidth > board.clientWidth + 1)) return;
-        const content = e.target.closest<HTMLElement>('.board-note:is([data-fixed-size], [data-report]) .bn-content, .zone .card[data-fixed-size], .wf-graph-scroll');
+        const content = e.target.closest<HTMLElement>('.board-note:is([data-fixed-size], [data-report]) .bn-content, .wf-graph-scroll');
         if (content && content.scrollHeight > content.clientHeight) return;
       }
       e.preventDefault();

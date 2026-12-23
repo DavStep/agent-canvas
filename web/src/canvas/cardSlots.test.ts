@@ -176,7 +176,7 @@ describe('card slots: Tidy, undo, auto-tidy and drag', () => {
 
 it('never folds an outside session or resets its placement during Tidy or automatic sorting', () => {
   const cards = ids(3, i => i === 0 ? { stateSince: NOW - DAY * 3 } : {});
-  const frame = { outside: true as const, left: -400, top: -200, width: 232, height: 0 };
+  const frame = { outside: true as const, left: -400, top: -200 };
   const slots: ZoneSlots = { columns: [['s0', 's2', 's1']], earlier: [], frames: { s0: frame } };
   for (const result of [tidyZone(slots, cards, ctx()), arrangeZone(slots, cards, ctx({ startup: true })),
     arrangeZone(slots, cards, ctx({ away: true, autoTidy: true }))]) {

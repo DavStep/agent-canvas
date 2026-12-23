@@ -162,7 +162,7 @@ test('slots: the Needs you sidebar group opens a session and its card stays wher
   }
 });
 
-for (const zoom of [0.53, 1.5]) test(`mixed zone: exact edges, fixed orchestrator, card resize and reload at ${zoom}x`, async () => {
+for (const zoom of [0.53, 1.5]) test(`mixed zone: exact edges, automatic orchestrator, note resize and reload at ${zoom}x`, async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
@@ -200,29 +200,11 @@ for (const zoom of [0.53, 1.5]) test(`mixed zone: exact edges, fixed orchestrato
     const marker = target.locator('.board-item-slot');
     await expect(marker).toHaveCount(0);
     await page.mouse.up();
-    let placed = await bounds();
+    const placed = await bounds();
     expect([placed.left, placed.top]).toEqual([0, 0]);
     await expect(page.locator('.chat-screen')).toHaveCount(0);
-    const handle = target.getByRole('button', { name: 'Resize Project orchestrator', exact: true });
-    for (const [dx, dy] of [[70, 40], [-110, -18]] as const) {
-      const before = placed;
-      const r = (await handle.boundingBox())!;
-      await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
-      await page.mouse.down();
-      await page.mouse.move(r.x + r.width / 2 + dx * zoom, r.y + r.height / 2 + dy * zoom, { steps: 8 });
-      await page.mouse.up();
-      placed = await bounds();
-      expect([placed.left, placed.top]).toEqual([before.left, before.top]);
-      expect(Math.abs(placed.width - before.width - dx)).toBeLessThanOrEqual(2);
-      expect(Math.abs(placed.height - before.height - dy)).toBeLessThanOrEqual(2);
-    }
-    const r = (await handle.boundingBox())!;
-    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(r.x + 35, r.y + 28, { steps: 4 });
-    await page.keyboard.press('Escape');
-    await page.mouse.up();
-    expect(await bounds()).toEqual(placed);
+    await expect(target.locator('[data-resize-card]')).toHaveCount(0);
+    expect(placed.width).toBe(232);
     // Move the note using an off-centre grip. Check the painted target before release and
     // its saved rectangle afterward, then shrink it below the height of its contents.
     const noteHeader = (await note.locator('.bn-title').boundingBox())!;
@@ -250,8 +232,6 @@ for (const zoom of [0.53, 1.5]) test(`mixed zone: exact edges, fixed orchestrato
     await page.reload();
     await expect.poll(bounds).toEqual(placed);
     await expect.poll(noteBox).toEqual(resizedNote);
-    await handle.press('ArrowRight');
-    await expect.poll(async () => (await bounds()).width).toBe(placed.width + 16);
     if (process.env.BOARD_GEOMETRY_SHOTS) {
       await page.screenshot({ path: `${process.env.BOARD_GEOMETRY_SHOTS}/mixed-zone-${zoom}.png`, scale: 'css' });
     }

@@ -68,7 +68,7 @@ export interface CardSlots {
   undo(t: CardTidy): void;
   /** A card dragged within its zone (or into another) to column `col`, before card `before`. */
   move(zoneId: string, id: string, col: number, before: string | null, frame?: CardFrame): void;
-  frame(zoneId: string, id: string, frame: CardFrame): void;
+  frame(zoneId: string, id: string, frame: CardFrame | null): void;
 }
 
 export function useCardSlots({ links, groups, layout, send, now, keep, messages, pins, opened }: CardSlotsArgs): CardSlots {
@@ -176,19 +176,22 @@ export function useCardSlots({ links, groups, layout, send, now, keep, messages,
         if (last) last.push(...slots.columns.flat().filter(card => !present.has(card)));
       }
     }
-    const next = moveCard(base, id, col, before, limit);
-    const frames = { ...base.frames };
-    if (frame) frames[id] = frame;
-    else delete frames[id];
-    if (Object.keys(frames).length) next.frames = frames;
-    else delete next.frames;
+    const next = withFrame(moveCard(base, id, col, before, limit), id, frame);
     if (!sameSlots(slots, next)) send({ type: 'setSlots', zoneId, slots: next }).catch(() => {});
   }, [send]);
 
-  const frame = useCallback((zoneId: string, id: string, value: CardFrame) => {
+  const frame = useCallback((zoneId: string, id: string, value: CardFrame | null) => {
     const slots = latest.current.arranged.get(zoneId) ?? { columns: [], earlier: [] };
-    send({ type: 'setSlots', zoneId, slots: { ...slots, frames: { ...slots.frames, [id]: value } } }).catch(() => {});
+    const next = withFrame(slots, id, value);
+    if (!sameSlots(slots, next)) send({ type: 'setSlots', zoneId, slots: next }).catch(() => {});
   }, [send]);
 
   return { shown, tidy, undo, move, frame };
+}
+
+function withFrame({ frames: saved, ...slots }: ZoneSlots, id: string, frame?: CardFrame | null): ZoneSlots {
+  const frames = { ...saved };
+  if (frame) frames[id] = frame;
+  else delete frames[id];
+  return Object.keys(frames).length ? { ...slots, frames } : slots;
 }
