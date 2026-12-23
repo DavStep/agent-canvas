@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.29] - 2026-12-23
+
+### Fixed
+
+- Finished checklists leave the composer automatically. Open the plan in conversation history to inspect a step or undo a review. Reopened work returns above the composer.
+
 ## [0.4.28] - 2026-12-23
 
 ### Fixed
