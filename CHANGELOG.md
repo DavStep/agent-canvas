@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.27] - 2026-12-23
+
+### Changed
+
+- Both zone menus show working sessions alongside the total. All zones shows a working count above each active zone, readable down to 30% zoom.
+- Zooming and switching zones require fewer updates to the board, including while a preview runs.
+- Chat and orchestrator cards size themselves to their content. Previously stretched cards keep their placement and return to their normal size. Previews remain resizable.
+
+### Fixed
+
+- Fit and Arrange leave room for working counts below the toolbar.
+
 ## [0.4.26] - 2026-12-23
 
 ### Changed
