@@ -20,7 +20,7 @@ const lastSegment = (p: string): string => p.split('/').filter((s) => s !== '').
 const NONE: ReadonlySet<string> = new Set();
 
 /** The zone key of a folder, as the reader's folderOf: its root's last segment. */
-const keyOf = (path: string): string => lastSegment(rootOf(path));
+export const keyOf = (path: string): string => lastSegment(rootOf(path));
 
 /** Each folder's paths, from where its sessions ran, the most recently used first. */
 function folderPaths(sessions: SessionView[]): Map<string, { path: string; at: number }[]> {

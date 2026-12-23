@@ -16,6 +16,8 @@ export interface BusySession { sessionId: string; reason: 'turn' | 'approval' | 
 export type TaskUpdate = ChatUpdate | { op: 'queuedTurns'; remaining: number; failed: boolean };
 
 export interface StartOptions {
+  /** Bind a local preview before discovery can publish this card. Does not imply a sent prompt. */
+  onAllocated?(cardId: string): void;
   /** The main process verified the login chosen by the owner for this new session. */
   ownerProfile?: boolean;
   title?: string;

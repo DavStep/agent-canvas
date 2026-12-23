@@ -788,6 +788,7 @@ export class AcpEngine implements ChatEngine {
         title: options.title ?? structuredClone(promptLine(req.text).trim().split('\n')[0]!.slice(0, 120)), startedAt: at, updatedAt: at,
         lastPrompt: null, lastAnswer: null, model: null, mode: null,
       };
+      options.onAllocated?.(acpCardId(record.id));
       await this.opts.records.put(record);
       this.pruneUnlisted();
       const run = this.track(record, conn);

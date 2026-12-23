@@ -26,7 +26,7 @@ import { Roll } from '../micro/Roll.tsx';
 export interface BoardShellProps {
   children: ReactNode;
   sidebar: ReactNode;
-  activityLog: ReactNode;
+  activityLog: ReactNode | ((sessionsVisible: boolean) => ReactNode);
   onBoard(): void;
   accountsReadAt: number | null;
   refreshAccounts(): void;
@@ -327,7 +327,7 @@ export function BoardShell(props: BoardShellProps) {
             onMarkAllSeen={props.onMarkAllSeen}
             onTidy={() => props.onTidy('tidy')}
           />
-          {props.activityLog}
+          {typeof props.activityLog === 'function' ? props.activityLog(sessionsVisible) : props.activityLog}
           <hr aria-hidden="true" />
           <button className="new-session" type="button" onClick={props.onNewSession} aria-keyshortcuts="Meta+N" title="New session (⌘N)">
             <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>

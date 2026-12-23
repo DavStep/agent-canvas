@@ -100,7 +100,8 @@ const LogRows = memo(function LogRows({ entries, sessions, agent, projectIds, pi
   })}</ol>;
 });
 
-export function ActivityLogMenu({ onOpen, ...data }: LogData & {
+export function ActivityLogMenu({ onOpen, sessionsVisible, ...data }: LogData & {
+  sessionsVisible?: boolean;
   onOpen(id: string, trigger: HTMLElement, keyboard: boolean, restore: () => void): void;
 }) {
   const [open, setOpen] = useState(false);
@@ -128,7 +129,7 @@ export function ActivityLogMenu({ onOpen, ...data }: LogData & {
       onPointerEnter={() => setMounted(true)} onFocus={() => setMounted(true)}>
       <CardIcon name="history" />
     </button>
-    {createPortal(<section className="activity-log side-panel" id="activity-log" ref={panel} popover="auto" onBeforeToggle={e => {
+    {createPortal(<section data-sessions-visible={sessionsVisible} className="activity-log side-panel" id="activity-log" ref={panel} popover="auto" onBeforeToggle={e => {
       const showing = e.newState === 'open';
       if (showing) setMounted(true);
       setOpen(showing);

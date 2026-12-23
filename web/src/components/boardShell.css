@@ -17,6 +17,9 @@
 .app[data-glass-zones] .board-shell .workspace { background-image: none; }
 .app[data-glass-zones] { background: #1a1a1a; --grid-dot: rgb(255 255 255 / 6%); }
 .app[data-glass-zones] .board-shell { background: transparent; }
+/* The dock changes this inset on the workspace and grid only. Inheriting it
+   through the board would restyle every descendant when a chat opens. */
+@property --paint-right { syntax: '<length>'; inherits: false; initial-value: 8px; }
 /* Pan and Fit measure the exposed workspace. Its artwork can continue behind the
    panels without changing that coordinate system. */
 .app[data-glass-zones] .workspace {
@@ -27,8 +30,8 @@
 }
 .app[data-glass-zones].has-panel .workspace { --paint-right: calc(clamp(380px, var(--panel-w), 100vw - var(--panel-spare)) + 16px); }
 /* Extend the same moving grid with its origin pinned to the workspace. */
-.app[data-glass-zones] .workspace-grid { background-image: none; }
-.app[data-glass-zones] .workspace-grid::before { content: ''; position: absolute;
+.app[data-glass-zones] .workspace-grid { --paint-right: inherit; background-image: none; }
+.app[data-glass-zones] .workspace-grid::before { --paint-right: inherit; content: ''; position: absolute;
   inset: 0 calc(-1 * var(--paint-right)) 0 calc(-1 * var(--paint-left));
   background: radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 1.4px);
   background-size: inherit; background-position: var(--paint-left) 0; }

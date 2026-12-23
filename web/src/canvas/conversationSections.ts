@@ -48,7 +48,18 @@ export function conversationSections(chats: SectionChat[], edges: readonly { fro
   const shown = memory?.shown;
   if (shown) {
     const byId = new Map(facts.map(f => [f.id, f]));
-    ordered = [...shown].flatMap(([id, place]) => { const f = byId.get(id); return f && f.place === place ? [f] : []; });
+    // Keep the preview's exact place through the id handoff. As with other
+    // status changes, the next normal re-rank can move the confirmed chat.
+    const replacements = new Map(chats.flatMap(c => c.session?.launchKey ? [[c.session.launchKey, c.id] as const] : []));
+    ordered = [...shown].flatMap(([id, place]) => {
+      const replacement = replacements.get(id);
+      const f = byId.get(replacement ?? id);
+      if (f && replacement && replacement !== id) {
+        const tier = Number(place.split(':')[1]);
+        return [{ ...f, place, tier }];
+      }
+      return f && f.place === place ? [f] : [];
+    });
     const kept = new Set(ordered.map(f => f.id));
     for (const f of facts.filter(f => !kept.has(f.id)).sort(before)) {
       const at = ordered.findIndex(o => before(f, o) < 0);

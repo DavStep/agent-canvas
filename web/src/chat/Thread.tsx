@@ -411,6 +411,11 @@ export function Thread(p: ThreadProps) {
   const lastTop = useRef(0);
   const firstId = useRef<string | null>(null);
   const loading = useRef(false);
+  // Analyse the complete transcript (answers, approvals, evidence), but mount recent
+  // rows first. Keep a stable boundary as a stream grows beneath a reader.
+  const [boundary, setBoundary] = useState<string | null | undefined>(undefined);
+  const pageBack = useRef<(() => void) | null>(null);
+  const anchor = useRef<{ row: Element; top: number } | null>(null);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   // Bumped when a turn's Process opens or closes, so what waits for its contents looks again.
   const [openTick, setOpenTick] = useState(0);
@@ -423,6 +428,7 @@ export function Thread(p: ThreadProps) {
   }, [p.pickedTool]);
 
   const loadOlder = () => {
+    if (pageBack.current) { pageBack.current(); return; }
     if (loading.current || !p.hasOlder) return;
     loading.current = true;
     p.onLoadOlder().catch(() => {}).finally(() => { loading.current = false; });
@@ -461,12 +467,16 @@ export function Thread(p: ThreadProps) {
     if (!el) return;
     const first = p.items[0]?.id ?? null;
     const prepended = firstId.current !== null && first !== firstId.current;
+    const saved = anchor.current;
+    anchor.current = null;
     firstId.current = first;
     if (follow.current) el.scrollTop = el.scrollHeight;
-    else if (prepended) el.scrollTop = el.scrollHeight - fromBottom.current;
+    else if (saved?.row.isConnected) {
+      el.scrollTop += saved.row.getBoundingClientRect().top - saved.top;
+    } else if (prepended) el.scrollTop = el.scrollHeight - fromBottom.current;
     lastTop.current = el.scrollTop;
     fromBottom.current = el.scrollHeight - el.scrollTop;
-  }, [p.items]);
+  }, [p.items, boundary]);
 
   const evidence = useContext(EvidenceContext);
   useEffect(() => {
@@ -696,6 +706,23 @@ export function Thread(p: ThreadProps) {
     </HiddenMedia.Provider>;
   };
   const rows = groupProcess(history, inProcess);
+  const pageSize = 48;
+  const reveal = p.request || evidence?.request || p.pickedTool || p.activeQuestion ||
+    p.items.some(item => (item.kind === 'approval' || item.kind === 'question') && item.status === 'pending');
+  const offset = reveal || boundary === null ? 0 : boundary === undefined ? Math.max(0, rows.length - pageSize)
+    : Math.max(0, rows.findIndex(g => g.blocks[0]!.key === boundary));
+  useLayoutEffect(() => {
+    if (boundary === undefined || reveal && boundary) setBoundary(offset ? rows[offset]!.blocks[0]!.key : null);
+    pageBack.current = offset ? () => {
+      // scrollHeight includes transient overflow from incoming bubble animations.
+      // Measure a retained row only when paging, never on a streaming delta.
+      const top = scroller.current?.getBoundingClientRect().top ?? 0;
+      const bubbles = column.current?.querySelectorAll('[data-message-id]');
+      const row = bubbles && [...bubbles].find(el => el.getBoundingClientRect().top >= top);
+      if (row) anchor.current = { row, top: row.getBoundingClientRect().top };
+      setBoundary(offset > pageSize ? rows[offset - pageSize]!.blocks[0]!.key : null);
+    } : null;
+  });
   const filesRow = filesHost === null ? -1 : rows.findLastIndex((g) => g.turn === filesHost);
   const after = new Map<number, string>();
   if (evidence?.layout) {
@@ -723,9 +750,9 @@ export function Thread(p: ThreadProps) {
   return (
     <div ref={scroller} className="thread" onScroll={onScroll} aria-label="Conversation" role="log">
       <div ref={column} className="thread-col">
-        {p.hasOlder && <button type="button" className="t-older" onClick={loadOlder}>Earlier messages</button>}
+        {(offset > 0 || p.hasOlder) && <button type="button" className="t-older" onClick={loadOlder}>Earlier messages</button>}
         {sessionHost === null && <InlineEvidence turn={null} />}
-        {blocks.length === 0 ? <div className="t-empty">{p.emptyNote ?? 'No messages yet.'}</div> : rows.map((g, i) => <Fragment key={g.blocks[0]!.key}>
+        {blocks.length === 0 ? <div className="t-empty">{p.emptyNote ?? 'No messages yet.'}</div> : rows.map((g, i) => i < offset ? null : <Fragment key={g.blocks[0]!.key}>
           {g.turn === null ? <>{drawWithPreviews(g.blocks[0]!)}{aside(g.blocks[0]!)}</> : (
           <div key={`body-${g.blocks[0]!.key}`} className={`t-process-body${moving?.key === g.turn ? (moving.closing ? ' is-closing' : ' is-opening') : ''}`}>
             {g.blocks.map(drawWithPreviews)}

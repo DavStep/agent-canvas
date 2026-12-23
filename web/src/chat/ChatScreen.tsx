@@ -177,6 +177,7 @@ export interface AgentChat {
 }
 
 export interface ChatScreenProps {
+  initialSession?: SessionView;
   /** Set when the chat is the canvas agent's rather than a card's. */
   agent?: AgentChat;
   projectIds?: ReadonlySet<string>;
@@ -229,7 +230,7 @@ export interface ChatScreenProps {
 }
 
 export function ChatScreen({
-  sessionId, agent, projectIds, project, pins, waits, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued, plan, reviews, approvalTask, switches,
+  sessionId, initialSession, agent, projectIds, project, pins, waits, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued, plan, reviews, approvalTask, switches,
 }: ChatScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -258,7 +259,7 @@ export function ChatScreen({
   }, [send]);
   const panels = usePanelWidths();
   const columns = { '--rail-w': `${panels.widths.rail}px`, '--preview-w': `${panels.widths.preview}px` } as CSSProperties;
-  const session = agent ? (agent.session?.id === sessionId ? agent.session : null) : sessions.find((s) => s.id === sessionId) ?? null;
+  const session = agent ? (agent.session?.id === sessionId ? agent.session : null) : sessions.find((s) => s.id === sessionId) ?? (initialSession?.id === sessionId ? initialSession : null);
   // The tool call the owner picked, in the thread or in Live work. Until then (and after "Follow
   // newest") Live work follows the turn's newest call; the thread marks only a picked one.
   const picked = preview?.selection;
@@ -465,7 +466,7 @@ export function ChatScreen({
         ) : chat.error !== null ? (
           <p className="desk-note" role="alert">Could not open this chat: {chat.error}</p>
         ) : state === null || blocks === null ? (
-          <p className="desk-note">Opening…</p>
+          <p className="desk-note" role="status">Opening…</p>
         ) : (
           <>
             <ChatArtifacts enabled={!agent && !!session} items={state.items} cwd={state.cwd} sessionId={sessionId} sessionName={providerName} look={!!session && attentionOf(session) === 'look'} onLooked={() => { markSeen([sessionId]).catch(() => {}); }}>

@@ -737,3 +737,132 @@ it('routes background commands through AG-UI without changing chat, draft, selec
     }
   } finally { socket.destroy(); server.release(); delete window.canvasAgui; }
 });
+
+describe('responsive conversation handoff', () => {
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>(done => { resolve = done; });
+    return { promise, resolve };
+  }
+  async function submit(text: string) {
+    await click(q('.rail-new'));
+    await click(q('[data-agent="claude"]'));
+    const field = q<HTMLTextAreaElement>('dialog .cp-field')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const start = q<HTMLButtonElement>('dialog .ns-start')!;
+    expect(start.disabled).toBe(false);
+    await act(async () => { start.click(); start.click(); });
+    expect(q('dialog.ns[open]')).toBeNull();
+    expect(q('.chat-screen')?.textContent).toContain(text);
+  }
+
+  it('keeps one element through early discovery, slow confirmation and a stale push', async () => {
+    const pending = deferred<string>();
+    newSession.mockClear().mockReturnValueOnce(pending.promise);
+    await render();
+    await submit('Review lights');
+    const el = card('Review lights');
+    expect(el.textContent).toContain('Starting');
+    expect(el.textContent).not.toContain('Working');
+    expect(openChat).not.toHaveBeenCalled();
+    expect(newSession).toHaveBeenCalledTimes(1);
+    const key = newSession.mock.calls[0]![2]!;
+    expect(el.dataset.cardId).toBe(key);
+    const real = session({ id: 'acp:real', name: 'Review lights', provider: 'acp', folder: 'alpha', cwd: '/work/alpha', state: 'working' });
+    await act(async () => publishSnapshot({ ...SNAPSHOT, sequence: 3, launching: { [key]: real.id }, sessions: [...SNAPSHOT.sessions, real] }));
+    expect(q('[data-card-id="acp:real"]')).toBeNull();
+    await act(async () => pending.resolve(real.id));
+    expect(q('[data-card-id="acp:real"]')).toBe(el);
+    await act(async () => publishSnapshot({ ...SNAPSHOT, sequence: 2 }));
+    expect(q('[data-card-id="acp:real"]')).toBe(el);
+    expect(openChat.mock.calls).toEqual([[real.id]]);
+    expect(window.location.hash).toBe('#acp%3Areal');
+  });
+
+  it('retains the card as the confirmed id first appears in a delayed snapshot', async () => {
+    const pending = deferred<string>();
+    newSession.mockClear().mockReturnValueOnce(pending.promise);
+    await render();
+    await submit('Wait for discovery');
+    await act(async () => pending.resolve('late'));
+    const el = card('Wait for discovery');
+    expect(el.dataset.cardId).toBe('late');
+    const real = session({ id: 'late', name: 'Live chat', folder: 'alpha', cwd: '/work/alpha', state: 'working' });
+    for (const sequence of [2, 3, 4]) {
+      await act(async () => publishSnapshot({ ...SNAPSHOT, sequence, sessions: [real, ...SNAPSHOT.sessions] }));
+      expect(q('[data-card-id="late"]')).toBe(el);
+    }
+    expect(el.textContent).toContain('Live chat');
+  });
+
+  it('resolves identical prompts in reverse order without stealing another chat', async () => {
+    const a = deferred<string>(), b = deferred<string>();
+    newSession.mockClear().mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise);
+    await render();
+    await submit('Check the scene');
+    await submit('Check the scene');
+    const [first, second] = newSession.mock.calls.map(call => q(`[data-card-id="${call[2]}"]`));
+    expect(first).not.toBe(second);
+    await act(async () => b.resolve('codex:b'));
+    expect(q('[data-card-id="codex:b"]')).toBe(second);
+    await click(card('First chat'));
+    await act(async () => a.resolve('a'));
+    expect(q('[data-card-id="a"]')).toBe(first);
+    expect(window.location.hash).toBe('#one');
+    expect(openChat.mock.calls).toEqual([['codex:b'], ['one']]);
+  });
+
+  it('restores the failed draft and retries only on a second explicit submission', async () => {
+    newSession.mockClear().mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce('new-chat');
+    await render();
+    await submit('Preserve my work');
+    expect(q('.chat-screen [role=alert]')?.textContent).toContain('Offline');
+    await click(q('.chat-screen [role=alert] button'));
+    expect(q<HTMLTextAreaElement>('dialog .cp-field')?.value).toBe('Preserve my work');
+    expect(newSession).toHaveBeenCalledTimes(1);
+    await click(q('dialog .ns-start'));
+    expect(newSession).toHaveBeenCalledTimes(2);
+    expect(newSession.mock.calls[1]![0]).toEqual(newSession.mock.calls[0]![0]);
+    expect(newSession.mock.calls[1]![2]).not.toBe(newSession.mock.calls[0]![2]);
+    expect(openChat.mock.calls).toEqual([['new-chat']]);
+  });
+
+  it('requires an explicit delivery check after an ambiguous provider failure', async () => {
+    newSession.mockClear().mockRejectedValueOnce(new Error("Error invoking remote method 'canvas:newSession': Error: Delivery unconfirmed. Lost connection"));
+    await render();
+    await submit('Check before retry');
+    await click(q('.chat-screen [role=alert] button'));
+    const start = q<HTMLButtonElement>('dialog .ns-start')!;
+    expect(start.disabled).toBe(true);
+    await click(start);
+    expect(newSession).toHaveBeenCalledTimes(1);
+    await click(q('dialog .cp-error input'));
+    expect(start.disabled).toBe(false);
+    expect(newSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the latest selection immediately, ignores stale reads and pages recent rows locally', async () => {
+    const slow = deferred<ChatState>();
+    const items = Array.from({ length: 140 }, (_, i) => ({ kind: 'user' as const, id: 'u' + i, at: i, text: 'Message ' + i, images: [] }));
+    openChat.mockReturnValueOnce(slow.promise).mockResolvedValueOnce({ ...chatState('two'), items });
+    await render();
+    await click(card('First chat'));
+    expect(q('.chat-screen h1')?.textContent).toBe('First chat');
+    expect(q('.desk-note')?.textContent).toContain('Opening');
+    await click(card('Second chat'));
+    const newest = q('[data-message-id="u139"]');
+    expect(newest).toBeTruthy();
+    expect(q('[data-message-id="u0"]')).toBeNull();
+    await type('Keep draft');
+    await act(async () => slow.resolve(chatState('one')));
+    expect(q('.chat-screen h1')?.textContent).toBe('Second chat');
+    expect(q('.thread')?.textContent).not.toContain('Hello from one');
+    for (let i = 0; i < 5 && q('.t-older'); i++) await click(q('.t-older'));
+    expect(q('[data-message-id="u139"]')).toBe(newest);
+    expect(q('[data-message-id="u0"]')).toBeTruthy();
+    expect(q<HTMLTextAreaElement>('.cp-field')?.value).toBe('Keep draft');
+  });
+});

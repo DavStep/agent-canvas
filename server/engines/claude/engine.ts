@@ -774,6 +774,7 @@ export class ClaudeEngine implements Engine {
     chat.session = this.launch(chat, launch, { cwd: req.cwd, resume: null, model: req.model, effort: req.effort, mode, title: options.title }, {
       init: (id) => {
         clearTimeout(timer);
+        options.onAllocated?.(id);
         options.project?.bind?.(id);
         chat.id = id;
         chat.state = { ...chat.state, sessionId: id };
@@ -1187,8 +1188,10 @@ export class ClaudeEngine implements Engine {
     // Before the read, so a write during it shows as a change on the next look.
     const seen = file ? await statOf(file) : null;
     const taken = new Set<string>();
-    const page = file ? await claudeHistory(file, { limit: PAGE, before: null, taken }) : { items: [], hasOlder: false, cursor: null };
-    const facts = file ? await tailFacts(file) : { cwd: '', model: null, mode: null };
+    const [page, facts] = await Promise.all([
+      file ? claudeHistory(file, { limit: PAGE, before: null, taken }) : { items: [], hasOlder: false, cursor: null },
+      file ? tailFacts(file) : { cwd: '', model: null, mode: null },
+    ]);
     // The mode the session last ran in carries over; Bypass never does by itself, it is picked here
     // (main restores a saved pick). With none, Auto: the picker shows the mode the next process
     // really starts in, so a saved pick that differs is put back before it starts.

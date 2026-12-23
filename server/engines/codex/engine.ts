@@ -399,10 +399,12 @@ export class CodexEngine implements Engine {
     }
     if (known) this.forget(known);
     const rpc = await this.ensure();
-    const models = await this.loadModels(rpc);
     // Viewing never takes the thread's writer lock (the Codex app could not open it meanwhile, nor
     // for a minute after): it is read here, and resumed only by the first thing that writes.
-    const { thread } = await rpc.request<ThreadReadResponse>('thread/read', { threadId: sessionId, includeTurns: false });
+    const [models, { thread }] = await Promise.all([
+      this.loadModels(rpc),
+      rpc.request<ThreadReadResponse>('thread/read', { threadId: sessionId, includeTurns: false }),
+    ]);
     const owner = this.elsewhere(sessionId) ? 'elsewhere' : 'nobody';
     // The level saved for the thread, else Auto; main's restore of a saved mode moves it (a saved
     // Full access from before levels reads as Turbo, unless it is just the owner's Codex config).
@@ -421,9 +423,10 @@ export class CodexEngine implements Engine {
     run.lastStatus = thread.status.type;
     run.more = true;
     try {
-      await this.readInitialHistory(run, rpc);
-      await this.syncBrowserCapture(run, rpc);
-      const page = await this.takePage(run);
+      const [page] = await Promise.all([
+        this.readInitialHistory(run, rpc).then(() => this.takePage(run)),
+        this.syncBrowserCapture(run, rpc),
+      ]);
       if (this.threads.get(run.id) !== run) throw new Error('This Codex chat closed while opening');
       run.state = applyUpdate(run.state, { op: 'older', items: page, hasOlder: run.older.length > 0 || run.more });
       await this.restoreQueuedAnswers(run, rpc, page);
@@ -963,9 +966,11 @@ export class CodexEngine implements Engine {
     this.refuseIfStopping();
     if (req.mode !== null && !isMode(req.mode)) throw new Error(`Unknown Codex permission preset: ${req.mode}`);
     const rpc = await this.ensure();
-    const models = await this.loadModels(rpc);
     const rules = this.rules();
-    const config = await this.ownConfig(rpc, req.cwd, !!options.project || (rules !== null && !this.coordinator(req.cwd, options.project)));
+    const [models, config] = await Promise.all([
+      this.loadModels(rpc),
+      this.ownConfig(rpc, req.cwd, !!options.project || (rules !== null && !this.coordinator(req.cwd, options.project))),
+    ]);
     const own = config.mode ?? 'auto';
     const model = req.model ?? this.pickModel(config.model, models);
     // A legacy unqualified start may inherit config. Canvas sends a safety level.
@@ -993,6 +998,7 @@ export class CodexEngine implements Engine {
       });
     const run = this.track(started.thread, rpc, { owner: 'here', cwd: started.cwd, models, model, mode: inherit ? modeOf(started.sandbox) : mode, safety, ownMode: config.mode });
     threadId = run.id;
+    options.onAllocated?.('codex:' + run.id);
     if (tools.length > 0) this.tools.set(run.id, tools);
     run.strictReady = strict !== null;
     // A level the owner picked binds every later turn too, also after a resume.
@@ -1037,8 +1043,7 @@ export class CodexEngine implements Engine {
       model (when listed) and matching preset chosen. */
   async options(_agent?: string, refreshModels = false): Promise<ProviderOptions> {
     const rpc = await this.ensure();
-    const models = await this.loadModels(rpc, refreshModels);
-    const config = await this.ownConfig(rpc, null);
+    const [models, config] = await Promise.all([this.loadModels(rpc, refreshModels), this.ownConfig(rpc, null)]);
     this.own = config.mode;
     const model = this.pickModel(config.model, models);
     const efforts = models.find((m) => m.id === model)?.efforts ?? [];

@@ -70,9 +70,9 @@ const safeSrc = (img: ImageRef): string | undefined => (/^(?:data:image\/|https:
 const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
 /** The images and files being attached to a message, and the handlers that add them. */
-export function useAttachments(disabled: boolean) {
-  const [images, setImages] = useState<ImageRef[]>([]);
-  const [files, setFiles] = useState<FileRef[]>([]);
+export function useAttachments(disabled: boolean, initial?: { images: ImageRef[]; files: FileRef[] }) {
+  const [images, setImages] = useState<ImageRef[]>(initial?.images ?? []);
+  const [files, setFiles] = useState<FileRef[]>(initial?.files ?? []);
   return useAttachmentInput(disabled, images, files, setImages, setFiles);
 }
 

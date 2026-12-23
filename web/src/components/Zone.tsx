@@ -480,13 +480,13 @@ export function Zone({
     if (!s) return null;
     return (
       <Card
-        key={id}
+        key={s.launchKey ?? id}
         session={s} style={style} infraResult={infraTasks?.get(s.id)?.result}
         conversation={conversations && { message: conversations.messages[s.id], pinned: conversations.pins.includes(s.id) }}
         selected={s.id === selectedId}
         now={now}
         onSelect={onSelect}
-        onPointerDown={onCardPointerDown ? (e) => onCardPointerDown(id, e) : undefined}
+        onPointerDown={onCardPointerDown && !s.launchStatus ? (e) => onCardPointerDown(id, e) : undefined}
         dragging={dragCard === id}
         index={order.get(id) ?? 0}
         searchClass={searchClass(search, s.id, search?.cards)}
@@ -615,7 +615,7 @@ export function Zone({
         {flow.columns.map((column, col) => <div className="col" key={col}>{column.map(renderEntry)}</div>)}
         {onFrameCard && !hand?.over && items.map(({ id }) => {
           const box = flow.boxes.get(id);
-          if (!box || chips.has(id) || id.startsWith('linked:')) return null;
+          if (!box || chips.has(id) || byId.get(id)?.launchStatus || id.startsWith('linked:')) return null;
           const name = id === pinSlot ? 'Project orchestrator' : byId.has(id) ? titleOf(byId.get(id)!) : 'chat';
           return <CardResizeHandle key={id} id={id} name={name} box={box} hold={onResizeStart}
             preview={frame => setResizingCard(frame && { id, frame })}

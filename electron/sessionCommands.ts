@@ -56,7 +56,7 @@ export function sessionCommands(deps: SessionDeps) {
   };
 
   /** Start as an agent unless the caller explicitly supplies the owner actor. */
-  const start = async (req: NewSessionRequest, options?: StartOptions & { by?: SafetyActor; chatKind?: ChatKind; checkLogin?: boolean }): Promise<string> => {
+  const start = async (req: NewSessionRequest, options?: StartOptions & { by?: SafetyActor; chatKind?: ChatKind; checkLogin?: boolean; beforeLaunch?(): void }): Promise<string> => {
     // A folder that is gone, or a provider that cannot start (signed out, missing): the dialog
     // says so and stays open. Demo folders are invented, so the demo has its own stand-in.
     await checkStart(req.cwd, options?.project?.connection === 'claude-api' ? { banner: null } : all[req.provider], deps.folder);
@@ -71,6 +71,7 @@ export function sessionCommands(deps: SessionDeps) {
       const binding = await checkLogin(req);
       if (binding && options?.by === 'owner') options = { ...options, ownerProfile: true };
     }
+    options?.beforeLaunch?.();
     const id = await all[req.provider].start(req, options);
     const cardId = req.provider === 'codex' ? 'codex:' + id : req.provider === 'acp' ? acpCardId(id) : id;
     // An ACP card comes from the engine's own records (it said so through onChange).

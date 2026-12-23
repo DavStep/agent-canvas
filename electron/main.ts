@@ -80,6 +80,7 @@ import { createBoardImages, fetchDroppedImage, watchBoardFiles, type BoardImages
 import { createNoteImages, type NoteImages } from './noteImages.ts';
 import { existsSync as fileExists, watchFile, unwatchFile } from 'node:fs';
 import { ChatHub, chatRouter } from './chats.ts';
+import { StartRequests } from './startRequests.ts';
 import { checkStart, folderKind } from './newSession.ts';
 import { type InvokeHandlers, CHANNELS, CHAT_MEDIA_MENU, WINDOW_FULLSCREEN_CHANGED, WINDOW_ZOOM_CHANGED, chatChannel, validate } from './ipc.ts';
 import { childEnv, dataPaths, demoProfile, devPageUrl, findCodex, installedCodexPaths, loginShellFacts, resolveAppFile, type ShellFacts } from './paths.ts';
@@ -847,6 +848,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     changed: () => win?.webContents.send(CHANNELS.onSnapshot, snapshot()),
   });
 
+  const starts = new StartRequests();
+  let snapshotSequence = 0;
   const commands = sessionCommands({
     chats, sessions, settings, all, desk, policyOn, models, checkLogin, isCoordinator,
     folder: demo !== null ? demoFolderKind : folderKind,
@@ -1491,7 +1494,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     }
     const selected = globeChats[backendKey(canvasBackend())];
     const agent = selected ? source.agentView?.(selected.id) ?? (s.agent?.id === selected.id ? s.agent : null) : null;
-    return { ...s, layout: zoneNames.display(s.layout), agent, globeChats, agentRequests, operationRequests: operations?.views(), scriptWorkflows: operations?.workflows.views(), workerAssignments: results?.assignments().map(a => a.working ? { ...a, activity: operations?.step(a.worker, a.attemptId ?? a.id) } : a), sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), projectConversations: sessions.conversations(), orchestratorSwitches: sessions.switches().slice(0, 50), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
+    return { ...s, sequence: ++snapshotSequence, launching: starts.snapshot(() => store.runs()), layout: zoneNames.display(s.layout), agent, globeChats, agentRequests, operationRequests: operations?.views(), scriptWorkflows: operations?.workflows.views(), workerAssignments: results?.assignments().map(a => a.working ? { ...a, activity: operations?.step(a.worker, a.attemptId ?? a.id) } : a), sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), projectConversations: sessions.conversations(), orchestratorSwitches: sessions.switches().slice(0, 50), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
   };
   readSnapshot = snapshot;
   // The project explorer reads only the folders the canvas shows. The demo's folders are
@@ -1756,9 +1759,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       shareSource(id, noteId);
       return id;
     },
-    newSession: async (value, after) => {
+    cancelStart: async key => starts.cancel(key),
+    newSession: (value, after, key) => starts.submit(key, async hooks => {
       const req = validate.newSession(value);
-      if (after === undefined) return start(req, { by: 'owner', checkLogin: true });
+      if (after === undefined) return start(req, { by: 'owner', checkLogin: true, ...hooks });
       const upstream = validate.sessionId(after);
       await checkStart(req.cwd, all[req.provider], demo !== null ? demoFolderKind : folderKind);
       await actions.validateWorkerProfile?.(req);
@@ -1767,11 +1771,12 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const loginBinding = await checkLogin(req);
       const { text, images, ...settings } = req;
       const attachments = await attachmentStore.keepImages(images);
-      const run = store.queue({ target: { kind: 'new', ...settings, ...(loginBinding && { loginBinding }), title: null }, after: [upstream],
+      hooks.beforeLaunch();
+      const run = store.queue({ ...(typeof key === 'string' && { requestKey: key }), target: { kind: 'new', ...settings, ...(loginBinding && { loginBinding }), title: null }, after: [upstream],
         prompt: text, attachments, by: 'owner' });
       await store.flush();
       return planId(run.id);
-    },
+    }).finally(queueSnapshotPush),
     agentInfo: async (...args) => {
       validate.noArgs(args);
       const backend = canvasBackend();

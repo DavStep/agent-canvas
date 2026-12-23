@@ -66,6 +66,7 @@ export const CHANNELS: Record<Method, string> = {
   decideAccess: 'canvas:decideAccess',
   setSafety: 'canvas:setSafety',
   moveHere: 'canvas:moveHere',
+  cancelStart: 'canvas:cancelStart',
   newSession: 'canvas:newSession',
   projectChat: 'canvas:projectChat',
   existingFolders: 'canvas:existingFolders',

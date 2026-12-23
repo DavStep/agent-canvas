@@ -62,6 +62,7 @@ interface Subscription {
   snapshot: ChatSnapshot;
   listeners: Set<() => void>;
   off(): void;
+  releasePrime?(): void;
 }
 const subscriptions = new Map<string, Subscription>();
 
@@ -87,6 +88,7 @@ export function subscribeChat(id: string, listener: () => void): () => void {
     sub = entry;
   }
   sub.listeners.add(listener);
+  sub.releasePrime?.();
   return () => {
     sub.listeners.delete(listener);
     if (!sub.listeners.size) {
@@ -94,6 +96,20 @@ export function subscribeChat(id: string, listener: () => void): () => void {
       sub.off();
       chatBridge.close(id);
     }
+  };
+}
+
+// Start the same subscription in the input handler, before board layout and focus.
+// The mounted panel takes a reference. An abandoned selection releases this one too.
+export function primeChat(id: string) {
+  if (subscriptions.has(id)) return;
+  const release = subscribeChat(id, () => {});
+  const sub = subscriptions.get(id)!;
+  const timer = setTimeout(release, 250);
+  sub.releasePrime = () => {
+    clearTimeout(timer);
+    delete sub.releasePrime;
+    release();
   };
 }
 

@@ -47,10 +47,12 @@ import { useCardSlots } from './canvas/useCardSlots.ts';
 import { BoardShell } from './components/BoardShell.tsx';
 import { useBoardUndo } from './board/useBoardUndo.ts';
 import { UndoToast } from './components/UndoToast.tsx';
+import { primeChat } from './chat/useChat.ts';
 import { ChatScreen, type ChatMode } from './chat/ChatScreen.tsx';
 import { loadPanelWidth, panelWidthCss, savePanelWidth } from './chat/panelWidth.ts';
 import { zoneFolder } from './newSession/form.ts';
 import { useMindBoardTiles } from './mindBoards/tiles.tsx';
+import { StartingChat, useLaunches, type StartDraft } from './newSession/launches.tsx';
 import { NewSessionDialog } from './newSession/NewSessionDialog.tsx';
 import { Explorer } from './explorer/Explorer.tsx';
 import type { ZoneItem } from './board/ZoneItems.tsx';
@@ -133,6 +135,13 @@ function useLayoutOps(snapshotLayout: Layout | null) {
   }, [snapshotLayout]);
 
   const send = useCallback((op: LayoutOp): Promise<void> => {
+    // Local previews have no durable slot, including during a concurrent drag or Tidy.
+    if (op.type === 'setSlots' && op.slots) {
+      const keep = (id: string) => !id.startsWith('launch:');
+      const { columns, earlier, frames } = op.slots;
+      op = { ...op, slots: { ...op.slots, columns: columns.map(c => c.filter(keep)), earlier: earlier.filter(keep),
+        ...(frames && { frames: Object.fromEntries(Object.entries(frames).filter(([id]) => keep(id))) }) } };
+    }
     const n = ++seq.current;
     // A new zone's id is the reader's to choose, so it appears with the next snapshot.
     if (op.type !== 'createZone') setPending((p) => [...p, { seq: n, op, settled: false }]);
@@ -219,7 +228,7 @@ export function App() {
   // Zone ids present when the owner asked for a new zone; the first custom zone not among them is it.
   const [zonesBeforeCreate, setZonesBeforeCreate] = useState<Set<string> | null>(null);
   // The New session dialog (with the folder it opened on) and the profile page, each mounted only while open.
-  const [newSession, setNewSession] = useState<{ cwd: string | null; project?: ZoneLayout | null; after?: { id: string; name: string } } | null>(null);
+  const [newSession, setNewSession] = useState<{ cwd: string | null; retry?: StartDraft; project?: ZoneLayout | null; after?: { id: string; name: string } } | null>(null);
   const [noteAppearance, setNoteAppearance] = useState(readNoteAppearance);
   const [glassZones, setGlassZones] = useState(readGlassZones);
   // Side panels the page portals out of .app (the activity log) take the glass setting from the root too (sidePanel.css).
@@ -267,8 +276,16 @@ export function App() {
 
   // What the search box finds while a query is typed: lit on the canvas, the rest dimmed.
   const [searchHits, setSearchHits] = useState<SearchHits | null>(null);
+  const launches = useLaunches(snapshot, (key, id) => {
+    if (!isPlanId(id) && idFromHash(window.location.hash) === key) primeChat(id);
+  });
   const reviews = useMemo(() => reviewSteps(snapshot), [snapshot]);
-  const rawSessions = useMemo(() => snapshot && reviews.size ? reviewedSessions(snapshot.sessions, reviews) : snapshot?.sessions, [snapshot, reviews]);
+  const rawSessions = useMemo(() => {
+    const cards = snapshot && reviews.size ? reviewedSessions(snapshot.sessions, reviews) : snapshot?.sessions;
+    if (!snapshot?.launching || !launches.list.length) return cards;
+    const pending = new Set(launches.list.filter(l => !l.id && !l.error).map(l => snapshot.launching![l.key]));
+    return cards?.filter(card => !pending.has(card.id));
+  }, [snapshot, reviews, launches.list]);
   const archivedChats = layout?.archivedChats;
   const sessions = useMemo(() => rawSessions ? sortCards(archivedChats
     ? rawSessions.filter(s => !Object.hasOwn(archivedChats, s.id)) : rawSessions) : null, [rawSessions, archivedChats]);
@@ -277,17 +294,19 @@ export function App() {
   const projectConversations = snapshot?.projectConversations;
   // Where each project's orchestrator works: the project's own folder, for New session.
   const newSessionProjectFolders = useMemo(() => Object.keys(snapshot?.projectChats ?? {}), [snapshot?.projectChats]);
+  const opening = launches.list.find(l => l.key === selectedId || l.id === selectedId);
+  const starting = opening && (!opening.id || opening.key === selectedId || isPlanId(opening.id)) ? opening : null;
   const boardSessions = useMemo(() => {
     const secondary = new Set(projectConversations?.filter(c => c.profile).map(c => c.id));
     const cards = secondary.size ? sessions?.filter(s => !secondary.has(s.id)) : sessions;
-    return cards && planned.length ? [...cards, ...planned] : cards;
-  }, [sessions, planned, projectConversations]);
+    return cards && launches.board(planned.length ? [...cards, ...planned] : cards);
+  }, [sessions, planned, projectConversations, launches.list, launches.keys, snapshot?.launching]);
   const planId = selectedId && isPlanId(selectedId) ? selectedId : null;
   const openPlan = planId ? snapshot?.runs?.find(r => r.id === runOfPlan(planId)) : undefined;
   const planOpen = !!planId && (!!openPlan || startedId === planId);
   // Only what really needs the owner counts (shared/attention.ts): finished work alone is done.
   const waiting = sessions ? needsCount(sessions) : 0;
-  const selected = rawSessions?.find((s) => s.id === selectedId) ?? null;
+  const selected = rawSessions?.find((s) => s.id === selectedId) ?? (opening?.id === selectedId && !starting ? opening?.card : null) ?? null;
   const projectIds = useMemo(() => new Set([...Object.values(snapshot?.projectChats ?? {}), ...(projectConversations ?? []).map(c => c.id)]), [snapshot?.projectChats, projectConversations]);
   const isProjectChat = selectedId !== null && projectIds.has(selectedId);
   const inLog = snapshot?.activityLog?.some(entry => entry.sessionId === selectedId);
@@ -432,9 +451,9 @@ export function App() {
   const loaded = snapshot !== null;
   useEffect(() => {
     if (!loaded) return;
-    const hash = hashFor(agentOpen || projectDraftOpen || planOpen ? selectedId : chatId);
+    const hash = hashFor(starting || agentOpen || projectDraftOpen || planOpen ? selectedId : chatId);
     if (window.location.hash !== hash) window.history.replaceState(window.history.state, '', urlWithHash(hash));
-  }, [loaded, chatId, agentOpen, projectDraftOpen, planOpen, selectedId]);
+  }, [loaded, chatId, agentOpen, projectDraftOpen, planOpen, selectedId, starting]);
 
   // Opening a finished session is seeing it: its "Done" clears. One that finishes while its chat
   // is open counts too, but only once the window is in front, so work done in the background
@@ -492,7 +511,7 @@ export function App() {
 
   /** Shows a chat (or the canvas with null). */
   const show = useCallback((id: string | null) => {
-    if (id !== null) recordOpened(id);
+    if (id !== null && !id.startsWith('launch:')) recordOpened(id);
     setSelectedId(id);
   }, []);
   const go = useCallback((id: string | null) => {
@@ -502,10 +521,15 @@ export function App() {
   }, [show]);
 
   useEffect(() => {
-    const onPop = () => show(idFromHash(window.location.hash));
+    const onPop = () => {
+      const id = idFromHash(window.location.hash);
+      // The request may have resolved while the owner was in a different chat.
+      const confirmed = id?.startsWith('launch:') && [...launches.keys].find(([, key]) => key === id)?.[0];
+      show(confirmed || id);
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, [show]);
+  }, [show, launches.keys]);
 
   // Replace the unsent chat's history entry with its durable provider id. A late reply
   // must never reopen a chat the owner has already left.
@@ -548,7 +572,10 @@ export function App() {
     else if (openPlan && startedId === planId) setStartedId(null);
   }, [openPlan, planId, startedId, enterLiveChat]);
 
-  const chatOpen = chatId !== null || agentOpen || projectDraftOpen || planOpen;
+  useLayoutEffect(() => {
+    if (opening?.id && selectedId === opening.key) enterLiveChat(opening.id);
+  }, [opening, selectedId, enterLiveChat]);
+  const chatOpen = !!starting || chatId !== null || agentOpen || projectDraftOpen || planOpen;
   // The agent's chat is the panel only, whatever layout the last card's chat was left in.
   const full = chatId !== null && !agentOpen && mode === 'full';
   // However the chat closed (Esc, ×, Back, its session gone), the next one opens as the panel.
@@ -763,10 +790,11 @@ export function App() {
   }, [modalOpen, chatOpen, closeChat]);
 
   const selectFromCanvas = useCallback((id: string, trigger: HTMLElement, keyboard: boolean) => {
+    if (trigger.dataset.archivedSession === id || rawSessions?.some(s => s.id === id)) primeChat(id);
     if (trigger.dataset.archivedSession === id) setStartedId(id);
     setOpener({ id, trigger, keyboard });
     go(id);
-  }, [go]);
+  }, [go, rawSessions]);
   /** A new session in a zone's folder (its "+", or the rail filtered to it), or in the latest folder. */
   // The project explorer: one zone's folder at a time; its Files button again, Esc or × closes it.
   const explorerZone = explorerId !== null ? zones.find((z) => z.id === explorerId) : undefined;
@@ -869,7 +897,7 @@ export function App() {
       openThreadAgent();
     },
   };
-  const activityLog = <ActivityLogMenu
+  const activityLog = (sessionsVisible: boolean) => <ActivityLogMenu sessionsVisible={sessionsVisible}
     entries={snapshot?.activityLog ?? []}
     sessions={sessions}
     agent={agent}
@@ -1072,6 +1100,14 @@ export function App() {
       </div>
       {/* One panel at a time; the one that closes stays for its exit (docs/motion.md). */}
       <Lingering ms={CHAT_EXIT_MS} reducedMs={CHAT_FADE_MS}>
+      {starting && !openPlan && <StartingChat key={starting.key} launch={starting} onClose={closeChat}
+        width={panelWidth} onResize={resizePanel}
+        onEdit={retry => {
+          launches.discard(starting.key);
+          closeChat();
+          setNewSession({ cwd: retry.request.cwd, after: retry.after, retry });
+        }}
+        onDiscard={() => { launches.discard(starting.key); closeChat(); }} />}
       {openPlan && <PlannedChat run={openPlan} onClose={closeChat} width={panelWidth} onResize={resizePanel} />}
       {draftZone && draftCwd && (
         <AgentStart key={draftCwd} project={draftZone} info={agentInfo}
@@ -1127,6 +1163,7 @@ export function App() {
         <ChatScreen
           waits={waits} pins={conversations.pins}
           sessionId={chatId}
+          initialSession={opening?.card}
           project={projectConversations?.find(c => c.id === chatId)}
           fill={openThreads.fill?.sessionId === chatId ? openThreads.fill : null}
           queued={queuedFor(snapshot.runs, chatId)}
@@ -1168,6 +1205,18 @@ export function App() {
         project={newSession.project?.kind === 'folder' ? newSession.project : null}
         projectFolders={newSessionProjectFolders}
         after={newSession.after}
+        retry={newSession.retry}
+        onLaunch={draft => {
+          const card = launches.submit(draft);
+          setNewSession(null);
+          setMode('panel');
+          if (scope.current && scope.current.zone.folder !== card.folder) scope.choose('folder:' + card.folder);
+          if (document.activeElement instanceof HTMLElement && document.activeElement.closest('dialog')) {
+            setOpener({ id: card.id, trigger: document.activeElement, keyboard: true });
+          }
+          go(card.id);
+          setRequest({ kind: 'card', id: card.id, focus: false });
+        }}
         onClose={() => setNewSession(null)}
         onStarted={(cardId) => { setNewSession(null); setStartedId(cardId); setMode('panel'); go(cardId); }}
       />

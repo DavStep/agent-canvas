@@ -61,6 +61,7 @@ function QuietChips({ session }: { session: SessionView }) {
 
 /** State at a glance, including what a waiting chat needs from the owner. */
 export function StateLine({ session, now = Date.now() }: { session: SessionView; now?: number }) {
+  if (session.launchStatus) return <div className="state"><span className="chip">{session.launchStatus}</span></div>;
   if (session.state === 'working') return <div className="state"><i className="live" />Working</div>;
   // A limit that has reset: calm, with what to do next.
   if (readyToContinue(session, now)) {
@@ -209,6 +210,7 @@ export function Card({
       data-fixed-size={style?.height ? true : undefined}
       style={{ ...style, width: infra ? INFRA_WIDTH : style?.width, '--i': stagger } as CSSProperties}
       data-card-id={s.id}
+      data-launched={s.launchKey ? true : undefined}
       aria-description={marked ? markLabel : undefined}
       data-chat-kind={kind}
       data-infra={infra ? true : undefined}

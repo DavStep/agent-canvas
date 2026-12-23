@@ -42,6 +42,9 @@ export interface RunStep {
   path?: string; // Exact target of a reported edit, when the provider supplies one.
 }
 export interface SessionView {
+  /** Local card identity across the switch to a provider id. Never saved in layout. */
+  launchKey?: string;
+  launchStatus?: 'Starting' | 'Queuing' | 'Started' | 'Failed' | 'Cancelled';
   /** Display only. Never changes the recorded outcome or check evidence. */
   ownerChecked?: true;
   canTakeover?: true;
@@ -183,6 +186,10 @@ export interface WorkerAssignment {
 }
 
 export interface Snapshot {
+  /** Pending New session requests whose provider id is already known. */
+  launching?: Record<string, string>;
+  /** Monotone within a main process, including pushes in the same millisecond. */
+  sequence?: number;
   scriptWorkflows?: import('./scriptWorkflow.ts').ScriptWorkflow[];
   operationRequests?: import('./operations.ts').RequestActivity[];
   workerAssignments?: WorkerAssignment[];

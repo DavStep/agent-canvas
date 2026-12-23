@@ -166,6 +166,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .card { animation: card-in var(--t-enter) var(--ease-spring) backwards; animation-delay: calc(90ms + min(var(--i, 0), 10) * var(--stagger));
     transition: transform 220ms var(--ease-spring), translate 260ms var(--ease-snap), scale 200ms var(--ease-spring), rotate 200ms var(--ease-spring),
       box-shadow var(--t-base) var(--ease-out), border-color var(--t-base) var(--ease-out), background-color var(--t-base) var(--ease-out), opacity var(--t-base) var(--ease-out); }
+  /* An explicit Start has no line of arrivals to wait for. */
+  .card[data-launched] { animation-delay: 0s; }
   .card:active:not(.is-dragging, .infra-chip) { scale: 0.985; }
   /* In the hand: lifted, tilted, and following the pointer with no lag (translate is not eased). */
   .card.is-dragging, .card.is-lifted { scale: none; rotate: none; transform: none;

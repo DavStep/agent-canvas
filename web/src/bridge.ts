@@ -40,7 +40,8 @@ export function revealFile(path: string): Promise<void> {
 /** The latest snapshot. The main process lives as long as the page, so the link is up while the bridge exists. */
 export function useSnapshot(): { snapshot: Snapshot | null; connected: boolean } {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  useEffect(() => canvas?.onSnapshot(setSnapshot), []);
+  useEffect(() => canvas?.onSnapshot(next => setSnapshot(prev =>
+    next.sequence !== undefined && prev?.sequence !== undefined && next.sequence < prev.sequence ? prev : next)), []);
   return { snapshot, connected: canvas !== undefined };
 }
 
@@ -121,7 +122,9 @@ export const newSessionBridge = {
   projectTask: (...args: Parameters<CanvasBridge['projectTask']>): Promise<string> => canvas ? ownerMessage(canvas.projectTask(...args), id => id) : missing(),
   options: (provider: SessionProvider, agent?: string): Promise<ProviderOptions> => (canvas ? canvas.options(provider, agent) : missing()),
   pickFolder: (): Promise<string | null> => (canvas ? canvas.pickFolder() : missing()),
-  start: (req: NewSessionRequest, after?: string): Promise<string> => (canvas ? ownerMessage(canvas.newSession(req, after), id => id) : missing()),
+  cancel: (key: string) => canvas ? canvas.cancelStart(key) : missing(),
+  start: (req: NewSessionRequest, after?: string, key?: string): Promise<string> =>
+    canvas ? ownerMessage(key ? canvas.newSession(req, after, key) : canvas.newSession(req, after), id => id) : missing(),
 };
 
 /** The canvas agent's own calls; once it has a session, its chat goes through chatBridge. */

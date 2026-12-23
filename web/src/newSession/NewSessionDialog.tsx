@@ -1,3 +1,4 @@
+import type { StartDraft } from './launches.tsx';
 import { Dropdown } from '../components/Dropdown.tsx';
 // "New session": Claude, Codex or an ACP agent from Settings, a folder (a zone's, or one chosen), a model, a permission mode
 // and the first message, with any images or files pasted, dropped or attached. Start sends it; the card appears in the folder's zone and its chat opens.
@@ -44,9 +45,11 @@ export interface NewSessionDialogProps {
   onClose(): void;
   /** The new card's id: the page opens its chat. */
   onStarted(cardId: string): void;
+  onLaunch?(submission: StartDraft): void;
+  retry?: StartDraft;
 }
 
-export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given, project = null, projectFolders = [], after, onClose, onStarted }: NewSessionDialogProps) {
+export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given, project = null, projectFolders = [], after, onClose, onStarted, onLaunch, retry }: NewSessionDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const cwd = (project ? projectFolder(project, sessions, { projectFolders }) : null) ?? given;
@@ -54,20 +57,20 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
   // Folders known to be gone from disk (a removed temporary checkout, a deleted project): never offered.
   const [missingFolders, setMissingFolders] = useState<ReadonlySet<string>>(() => new Set());
   const choices = folderChoices(sessions, layout, picked, { projectFolders, gone: missingFolders });
-  const [form, setForm] = useState<NewSessionForm>(() => initialForm('claude', cwd ?? choices.find((c) => c.kind === 'folder')?.path ?? null));
+  const [form, setForm] = useState<NewSessionForm>(() => retry?.form ?? initialForm('claude', cwd ?? choices.find((c) => c.kind === 'folder')?.path ?? null));
   const [options, setOptions] = useState<{ choice: ProviderChoice; binding?: string | null; value: ProviderOptions } | null>(null);
   const [optionsError, setOptionsError] = useState<Partial<Record<ProviderChoice, string>>>({});
   const [optionsAttempt, retryOptions] = useState(0);
   const [starting, setStarting] = useState(false);
   // Opens on the project orchestrator, unless this session is queued after another (the orchestrator is not offered then).
-  const [orchestrate, setOrchestrate] = useState(!after);
+  const [orchestrate, setOrchestrate] = useState(!after && !retry);
   const [error, setError] = useState<string | null>(null);
   const dictation = useComposerDictation({
     field, onText: text => setForm(f => ({ ...f, text })), onError: setError, disabled: starting, showUnavailable: true,
   });
-  const attach = useAttachments(starting);
+  const attach = useAttachments(starting, retry && { images: retry.request.images, files: retry.files });
   const choice = choiceOf(form);
-  const [pin, setPin] = useState<string | null>(accounts?.claude.loginBinding ?? null);
+  const [pin, setPin] = useState<string | null>(retry ? retry.request.loginBinding ?? null : accounts?.claude.loginBinding ?? null);
   const [invalid, setInvalid] = useState(false);
   const settings = useSettings();
 
@@ -192,19 +195,28 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
 
   const draft = ownerDraft(form, current, settings?.newChatSafety);
   const needsSettings = !orchestrate && !settings && !form.pickedSafety;
-  const ready = !attach.reading && !needsSettings && (orchestrate || (current !== null && !draft.error))
+  const [verified, setVerified] = useState(!retry?.unconfirmed);
+  const ready = verified && !attach.reading && !needsSettings && (orchestrate || (current !== null && !draft.error))
     && canStart(form, starting, attach.images, attach.files);
+  const submitted = useRef(false);
   const start = () => {
-    if (!ready) return;
+    if (!ready || submitted.current || gone.current) return;
+    submitted.current = true;
     dictation.stop();
     setStarting(true);
     setError(null);
     const req = startRequest(draft.form, current, attach.images, attach.files);
     if (pin || binding) req.loginBinding = pin ?? binding;
+    if (!orchestrate && onLaunch) {
+      const agent = agents.find(a => a.id === req.agent);
+      onLaunch({ request: req, form: draft.form, files: attach.files, after,
+        acp: agent && { id: agent.id, name: agent.name, icon: agent.icon } });
+      return;
+    }
     const request = orchestrate ? newSessionBridge.projectTask(req.cwd, req.text, req.images) : newSessionBridge.start(req, after?.id);
     request.then(
       (cardId) => { if (!gone.current) { setStarting(false); onStarted(cardId); } },
-      (err: unknown) => { if (!gone.current) { setStarting(false); setError(errorText(err)); } },
+      (err: unknown) => { if (!gone.current) { submitted.current = false; setStarting(false); setError(errorText(err)); } },
     );
   };
 
@@ -326,6 +338,8 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
               onKeyDown={onKeyDown}
               onPaste={attach.onPaste}
             />
+            {retry?.unconfirmed && <label className="cp-error"><input type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)} />
+              {' '}I checked the project and confirmed the previous request did not start.</label>}
             {note !== null && <p className="cp-error" role={note === blocked ? 'status' : 'alert'}>{note}</p>}
             <div className="cp-bar">
               <AttachButton disabled={starting || attach.full} onClick={attach.pick} />
