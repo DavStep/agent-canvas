@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.28] - 2026-12-23
+
+### Fixed
+
+- Installation steps show when the updater is waiting for busy sessions and confirm the running build after relaunch. A timeout or missing confirmation explains what to check next.
+- Review steps no longer show an installation that the worker explicitly ruled out or a pending merge that the step never required.
+
 ## [0.4.27] - 2026-12-23
 
 ### Changed
