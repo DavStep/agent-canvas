@@ -140,11 +140,25 @@ it.skipIf(!testBrowserReady())('moves an expanded 6/7 plan into the conversation
   await load(waiting, long);
   const thread = page.locator('.thread');
   await thread.evaluate(el => { el.scrollTop = 300; el.dispatchEvent(new Event('scroll')); });
-  const top = await thread.evaluate(el => el.scrollTop);
-  expect(top).toBeGreaterThan(0);
+  // Offscreen replies use content-visibility and approximate heights. Let
+  // Chromium resolve the visible ones and compare the actual reading position.
+  const positionOfMessage = () => thread.evaluate(async el => {
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const { top, bottom } = el.getBoundingClientRect();
+    const message = [...el.querySelectorAll<HTMLElement>('[data-message-id]')].find(node => {
+      const y = node.getBoundingClientRect().top;
+      return y >= top && y < bottom;
+    });
+    return { id: message?.dataset.messageId, y: message?.getBoundingClientRect().top };
+  });
+  await page.waitForFunction(() => [...document.querySelectorAll('.thread .t-reply')].slice(0, 3)
+    .every(reply => reply.checkVisibility({ contentVisibilityAuto: true })));
+  const anchor = await positionOfMessage();
+  expect(anchor.id).toBeDefined();
   await show(done);
   await head.waitFor();
-  expect(await thread.evaluate(el => el.scrollTop)).toBe(top);
+  expect(await positionOfMessage()).toEqual(anchor);
   // A manual check is reversible from the history entry after reload.
   const { plan, receipt, sessions } = reviewFixture();
   const ctx = { sessions, workerAssignments: [receipt], plans: [plan] };
