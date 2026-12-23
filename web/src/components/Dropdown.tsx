@@ -154,7 +154,7 @@ export type OptionInteractions = Pick<ComponentPropsWithRef<'button'>,
   'aria-haspopup' | 'aria-expanded' | 'aria-keyshortcuts' | 'aria-description' | 'title'>;
 
 export interface DropdownOption {
-  id: string; label: string; search?: string; icon?: ReactNode; detail?: string | number; disabled?: boolean; style?: CSSProperties;
+  id: string; label: string; search?: string; icon?: ReactNode; detail?: string | number; /** Sits between the label and the detail. */ mark?: ReactNode; ariaLabel?: string; disabled?: boolean; style?: CSSProperties;
 }
 
 export function Dropdown({ label, value, options, onChange, optionInteractions, className = '', disabled, filter, icon, title, trailingIcon, display, description, menuHint }:
@@ -174,11 +174,12 @@ export function Dropdown({ label, value, options, onChange, optionInteractions, 
     </button>
     <MenuSurface id={id} anchorRef={trigger} label={label} menuHint={menuHint} listbox filter={filter} onToggle={e => setOpen(e.newState === 'open')}>
       {() => options.map(option => <button key={option.id} type="button" role="option" aria-selected={option.id === value}
-        className="dropdown-option" style={option.style} disabled={option.disabled} title={option.label} value={option.id} data-search={option.search ?? option.label} {...optionInteractions?.(option)} onClick={e => {
+        className="dropdown-option" style={option.style} disabled={option.disabled} title={option.label} aria-label={option.ariaLabel} value={option.id} data-search={option.search ?? option.label} {...optionInteractions?.(option)} onClick={e => {
           closeMenu(e.currentTarget);
           onChange(option.id);
         }}>
         {option.icon}<span className="dropdown-value">{option.label}</span>
+        {option.mark}
         {option.detail !== undefined && <small>{option.detail}</small>}
       </button>)}
     </MenuSurface>

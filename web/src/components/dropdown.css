@@ -47,7 +47,12 @@
 .dropdown-menu .dropdown-option[data-dragging] { opacity: .6; cursor: grabbing; }
 /* Outline the row being edited without moving the selection fill off the current zone. */
 .dropdown-option[aria-haspopup="dialog"][aria-expanded="true"] { outline: 1px solid var(--ring); outline-offset: -1px; }
-:is(.board-zone-picker, .rail-filter) + .dropdown-menu { scroll-padding-top: 40px; }
+:is(.board-zone-picker, .rail-filter) + .dropdown-menu { scroll-padding-top: 40px; --menu-width: clamp(300px, anchor-size(width, 300px), 360px); }
+/* Zone rows: who is working, then the session total, each in its own column. The working column keeps
+   its room while empty, so a name never rewraps when a zone starts. */
+.option-working { flex: none; margin-left: auto; min-width: 40px; display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px;
+  color: var(--foreground); font: 500 11px/16px var(--font-mono); font-variant-numeric: tabular-nums; }
+.option-working + small { flex: none; margin-left: 0; min-width: 28px; box-sizing: border-box; text-align: right; font-variant-numeric: tabular-nums; }
 :is(.board-zone-picker, .rail-filter) + .dropdown-menu .dropdown-search { box-shadow: 0 0 0 5px var(--panel); }
 .dropdown-option[data-insert]::after { content: ''; position: absolute; inset-inline: 5px; height: 2px; border-radius: 2px; background: var(--ring); pointer-events: none; }
 .dropdown-option[data-insert="before"]::after { top: 0; }

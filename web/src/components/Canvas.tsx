@@ -234,6 +234,10 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
       board.current.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
       // At minimum zoom the 16px marks would be under five pixels across.
       board.current.toggleAttribute('data-distant', k < 0.5);
+      // The working tabs grow in steps as the board recedes. Written only when a step is crossed:
+      // a property set on every zoom frame would restyle every card.
+      const step = k >= 0.85 ? '0' : k >= 0.62 ? '1' : k >= 0.45 ? '2' : '3';
+      if (board.current.dataset.tabStep !== step) board.current.dataset.tabStep = step;
     }
     // The board's globes pick their picture from the size they have on the screen (agent/boardGlobes.ts).
     boardScale(k);
@@ -730,6 +734,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
               boardItems={zoneItems?.(zone)}
               onMoveTile={focus && !leaving ? moveTile : undefined}
               sessionCount={cards.length}
+              workingCount={scope?.activity.byZone.get(zone.id)?.length}
               linkedBoards={grouping.byZone.get(zone.id)}
               onOpenBoard={openBoard}
               sessions={grouping.cardsByZone.get(zone.id) ?? cards}

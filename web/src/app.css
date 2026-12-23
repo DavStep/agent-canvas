@@ -160,7 +160,7 @@
 .workspace-grid { position: absolute; inset: 0 -40px -40px 0; pointer-events: none; will-change: transform; transform-origin: 0 0;
   background-image: radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 1.4px); background-size: 20px 20px; }
 /* The board is the canvas origin; the view moves it with one translate-and-scale transform. */
-.board { position: absolute; cursor: auto; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; transition: opacity 240ms var(--ease-out); }
+.board { position: absolute; isolation: isolate; cursor: auto; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; transition: opacity 240ms var(--ease-out); }
 /* Reuse painted board tiles during a gesture, then rasterize text at the settled scale. */
 .workspace.is-navigating .board { will-change: transform; }
 /* The pointer is captured on lift. Keep its cursor on the capture target instead
@@ -172,6 +172,17 @@
 /* Addition: the one quiet line on an empty canvas. */
 .canvas-hint { position: absolute; inset: 0; display: grid; place-items: center; font: 400 12px/16px var(--font-mono); color: var(--muted); }
 
+/* Who is working, on a tab riding the zone's top edge: outside the header row, so names, totals and
+   controls keep their place. It grows in steps as the board recedes (Canvas.tsx) and stays readable
+   at 30%; at its largest it reaches 47px up, through the 32px gap and into the padding of the zone above. */
+.zone-working { position: absolute; left: 12px; bottom: calc(100% - 10px); height: 20px; box-sizing: border-box; padding: 0 8px 0 5px;
+  display: inline-flex; align-items: center; gap: 5px; pointer-events: none; transform-origin: left bottom;
+  border: 1px solid var(--shell-edge); border-radius: 99px; background: var(--shell-surface); color: var(--foreground);
+  font: 500 13px/16px var(--font-mono); font-variant-numeric: tabular-nums; }
+.board[data-tab-step="1"] .zone-working { transform: scale(1.37); }
+.board[data-tab-step="2"] .zone-working { transform: scale(1.9); }
+.board[data-tab-step="3"] .zone-working { transform: scale(2.82); }
+
 /* The zone label carries the project color over a neutral surface. */
 .zone { position: absolute; min-width: 264px; min-height: 96px; --zone-header-height: calc(2 * var(--space-4));
   --zone-rule-height: var(--space-2); --zone-rule-gap: var(--space-3);
@@ -180,6 +191,10 @@
 .zone::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: var(--surface); }
 .zone.is-bare { padding: 0; min-width: 232px; min-height: 1px; border-radius: 0; }
 .board .zone.is-bare::before, .board .zone.is-bare::after, .zone.is-bare > .zone-label { opacity: 0; visibility: hidden; pointer-events: none; }
+/* Lower zones lie over higher ones, whichever was drawn first, so a working tab is never painted over.
+   The depth comes from the zone's own y (Zone.tsx), below everything else on the board. */
+@property --zone-depth { syntax: "<integer>"; inherits: false; initial-value: 0; }
+.zone { z-index: var(--zone-depth); }
 .zone.is-unplaced { visibility: hidden; }
 .zone-resize { position: absolute; right: 1px; bottom: 1px; width: 22px; height: 22px; display: grid; place-items: center;
   border: 0; border-radius: 6px; color: var(--muted); background: transparent; cursor: nwse-resize; touch-action: none; }

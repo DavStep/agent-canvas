@@ -255,7 +255,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .rail-row > :is(.body, .cr), .card-summary > .state, .orchestrator-head .state {
     animation: status-settle var(--t-enter) var(--ease-snap); }
   /* Eight discrete frames on one mask keep the same clockwise ring and two-dot trail. */
-  .mx.is-working .on { opacity: 0; }
+  .mx.is-working:not(.is-still) .on { opacity: 0; }
   .mx-ring { display: block; }
   .mx-ring rect { fill: currentColor; mask: url('./micro/working-ring.svg') left top / 120px 15px no-repeat;
     animation: mx-walk calc(var(--t-step) * 8) steps(8, end) infinite; }
@@ -629,7 +629,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 .app.is-stale .plan-glyph .core, .zone[data-offscreen] .plan-glyph .core { animation: none; }
 .app.is-stale .mx-ring, .board-sessions[inert] .mx-ring, [data-offscreen] .mx-ring { display: none; animation: none; }
 @media (prefers-reduced-motion: no-preference) {
-  :is(.app.is-stale, .board-sessions[inert], [data-offscreen]) .mx.is-working .on { display: inline; opacity: .18; }
+  :is(.app.is-stale, .board-sessions[inert], [data-offscreen]) .mx.is-working:not(.is-still) .on { display: inline; opacity: .18; }
   :is(.app.is-stale, .board-sessions[inert], [data-offscreen]) .mx-ring rect { animation: none; }
 }
 /* The micrographics primitives (micro/: heatmap, barcode, orbit, halftone, hatch, glyphs) only

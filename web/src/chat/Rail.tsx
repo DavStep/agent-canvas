@@ -71,13 +71,16 @@ export interface RailProps {
 export const Rail = memo(function Rail({ projectIds, pins, waits, sessions, currentId, now, onOpen, onNewSession }: RailProps) {
   const prefs = useConversations();
   const pinnedIds = useMemo(() => new Set(pins ?? prefs.pins), [pins, prefs.pins]);
-  const selected = useContext(ZoneFocus)?.current;
+  const scope = useContext(ZoneFocus);
+  const selected = scope?.current;
+  const working = scope?.activity.byZone;
   const zone = selected?.zone ?? null;
   const visible = useMemo(() => {
     if (!selected) return sessions;
-    const ids = new Set(selected.cards.map(s => s.id));
+    // A project's other orchestrators have no card of their own; list one while it works, as the count does.
+    const ids = new Set([...selected.cards, ...working?.get(selected.zone.id) ?? []].map(s => s.id));
     return sessions.filter(s => ids.has(s.id));
-  }, [selected, sessions]);
+  }, [selected, sessions, working]);
   const marks = useMemo(() => new Set(prefs.attentionMarks), [prefs.attentionMarks]);
   const markedCount = useMemo(() => visible.reduce((n, s) => n + Number(marks.has(s.id)), 0), [visible, marks]);
   const [onlyMarked, setOnlyMarked] = useState(false);

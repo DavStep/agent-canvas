@@ -131,6 +131,9 @@ not the repo):
   remain, both stepped (the page is touched at each step, not every frame): the working ring while a
   session works, and the slow `--t-call` pulse of the needs-you plate. With reduced motion every
   plate is its still frame.
+  A count that repeats down a list or across the board (each zone's working count: its row in the zone
+  pickers and the tab on its top edge) draws the working ring lit and `still`, so many of them stay
+  quiet; the top bar's one total keeps the circling dot.
 - **Facts in small mono.** Figures and compact facts are Geist Mono with tabular numerals, so a
   count can roll without the line moving.
 

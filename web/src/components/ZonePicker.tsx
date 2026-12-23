@@ -5,17 +5,23 @@ import { ZoneFocus } from '../canvas/zoneFocus.ts';
 import { ZoneMenu } from './ZoneMenu.tsx';
 import { Dropdown } from './Dropdown.tsx';
 import { useZoneRowOrder } from './useZoneRowOrder.ts';
+import { WorkingCount, sessionWords, workingWords } from './WorkingCount.tsx';
 import { ZoneMark, zoneHue } from './ZoneMark.tsx';
 
 /** The breadcrumb and Sessions rail change the same board scope. Counts exclude planned cards. */
 export function ZonePicker({ rail = false, sessions }: { rail?: boolean; sessions: readonly SessionView[] }) {
   const scope = useContext(ZoneFocus);
   const groups = scope?.pickerGroups;
+  const activity = scope?.activity;
   const options = useMemo(() => {
     const visible = new Set(sessions.map(s => s.id));
+    const counts = (name: string, working: number, total: number) => ({
+      detail: total, mark: <WorkingCount n={working} className="option-working" />,
+      ariaLabel: `${name}${workingWords(working)}, ${sessionWords(total)}`,
+    });
     return [
       {
-        id: '', label: 'All zones', detail: sessions.length, style: { color: 'var(--foreground)', fontWeight: 700 },
+        id: '', label: 'All zones', ...counts('All zones', activity?.working.length ?? 0, sessions.length), style: { color: 'var(--foreground)', fontWeight: 700 },
         icon: <svg className="zone-mark" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M3 3h11M3 8h11M3 13h11" fill="none" stroke="currentColor"
             strokeWidth="2.4" strokeLinecap="round" strokeDasharray="0 5" />
@@ -23,11 +29,11 @@ export function ZonePicker({ rail = false, sessions }: { rail?: boolean; session
       },
       ...(groups ?? []).map(({ zone, cards }) => ({
         id: zone.id, label: zone.name, search: zoneSearchText(zone.name, zone.folder),
-        detail: cards.filter(card => visible.has(card.id)).length,
+        ...counts(zone.name, activity?.byZone.get(zone.id)?.length ?? 0, cards.filter(card => visible.has(card.id)).length),
         icon: <ZoneMark icon={zone.icon} />, style: { color: zoneHue(zone), fontWeight: 700 },
       })),
     ];
-  }, [sessions, groups]);
+  }, [sessions, groups, activity]);
   const order = useZoneRowOrder(scope?.orderVisible);
   const [editor, setEditor] = useState<{ id: string; row: HTMLButtonElement } | null>(null);
   const zone = editor && groups?.find(group => group.zone.id === editor.id)?.zone;

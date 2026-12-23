@@ -27,6 +27,7 @@ import { useItemLive } from '../board/itemLive.ts';
 import { DropSlot, itemTilesFor, tilePress, ZoneItemsLayer, type MoveTile, type ZoneItem } from '../board/ZoneItems.tsx';
 import { useBoardDeparture } from '../canvas/useBoardDeparture.ts';
 import { useElementMap } from '../canvas/useElementMap.ts';
+import { WorkingCount, sessionWords, workingWords } from './WorkingCount.tsx';
 import { zoneHue, ZoneMark } from './ZoneMark.tsx';
 import { newSessionBridge } from '../bridge.ts';
 import { projectDraftId } from '../agent/agent.ts';
@@ -88,6 +89,8 @@ export interface ZoneProps {
   onMoveTile?: MoveTile;
   sessions: SessionView[];
   sessionCount?: number;
+  /** How many sessions work here (canvas/zoneActivity.ts): the tab on the zone's top edge. */
+  workingCount?: number;
   linkedBoards?: BoardRun[];
   onOpenBoard?(id: string): void;
   /** Position on the board, or null while the zone waits for first placement. */
@@ -215,7 +218,7 @@ const NO_BOARDS: BoardRun[] = [];
 const NO_ITEMS: readonly ZoneItem[] = [];
 
 export function Zone({
-  bare, scopeLeaving, scopeArrival, onFocusZone, conversations, sectionLinks, orderVersion, projectFolder, zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, onMoveTile, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, orchestratorBoxes, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
+  bare, scopeLeaving, scopeArrival, onFocusZone, conversations, sectionLinks, orderVersion, projectFolder, zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, onMoveTile, sessions, sessionCount = sessions.length, workingCount = 0, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, orchestratorBoxes, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
   dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, plans, infraTasks, ref, onFrameCard, onResizeStart,
 }: ZoneProps) {
   // Returning to an existing zone reveals one surface. Only genuinely new cards
@@ -558,6 +561,7 @@ export function Zone({
       // Positioned by the translate property, so a zone pushed down by a neighbour glides there,
       // and scale (entrance, lift) stays about the zone's own middle.
       style={{ minWidth: sizePreference && sizePreference.width - (bare ? 32 : 0), minHeight: bare ? undefined : sizePreference?.minHeight, '--column-gap': `${COLUMN_GAP}px`, '--zone-w': measuredSize && `${measuredSize.w}px`, '--zone-h': measuredSize && `${measuredSize.h}px`,
+        '--zone-depth': Math.round(at?.y ?? 0) - 1_000_000,
         '--zone-hue': zoneHue(zone), '--i': index, left: bare ? 16 : undefined, top: bare ? ZONE_CONTENT_TOP : undefined,
         translate: `${(at?.x ?? 0) - (bare ? 16 : 0)}px ${(at?.y ?? 0) - (bare ? ZONE_CONTENT_TOP : 0)}px` } as CSSProperties}
       aria-label={zone.name}
@@ -572,7 +576,7 @@ export function Zone({
         data-section={sections?.[0]?.name === 'Priority' ? 'Priority' : undefined}
         tabIndex={editing ? -1 : 0}
         title={onFocusZone ? "Drag to move, double-click to focus, F2 to rename" : "Drag to move, double-click to rename"}
-        aria-label={`${zone.name}, ${sessionCount} ${sessionCount === 1 ? 'session' : 'sessions'}. Press Enter to rename.`}
+        aria-label={`${zone.name}${workingWords(workingCount)}, ${sessionWords(sessionCount)}. Press Enter to rename.`}
         onPointerDown={editing ? undefined : onLabelPointerDown}
         onDoubleClick={onFocusZone ?? (() => setEditing(true))}
         onKeyDown={onLabelKeyDown}
@@ -595,6 +599,7 @@ export function Zone({
         {!bare && actions}
         <HatchRule className="zone-rule" />
       </header>
+      {!bare && workingCount > 0 && <WorkingCount n={workingCount} className="zone-working" />}
       {bare && actionsHost && createPortal(actions, actionsHost)}
       {projectFolder && <ProjectRun focusedZone={bare ? zone.id : undefined} key={projectFolder} root={projectFolder} name={zone.name} header={runHeader} />}
       {previews}

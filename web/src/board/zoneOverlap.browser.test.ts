@@ -41,7 +41,7 @@ function Board() {
     localStorage.slots = JSON.stringify(next);
     setSlots(next);
   };
-  return <ZoneFocus.Provider value={{ current:focused ? group : null, choose:focus }}>
+  return <ZoneFocus.Provider value={{ current:focused ? group : null, choose:focus, activity:{ working:[], byZone:new Map() } }}>
     <ZoneActionsHost.Provider value={document.getElementById('tools')}>
       <Canvas groups={groups} layout={layout} sessions={cards} selectedId={selected} onSelect={select}
         now={6000} view={view} request={null} conversations={conversations} cardSlots={() => slots}

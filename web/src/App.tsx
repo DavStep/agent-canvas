@@ -1,4 +1,5 @@
 import { ZoneFocus, useZoneFocus } from './canvas/zoneFocus.ts';
+import { zoneActivity } from './canvas/zoneActivity.ts';
 import { SessionLinksContext, useSessionLinks } from './chat/sessionLinks.tsx';
 import { AGENT_CONNECTIONS, backendKey, connections, configured, parseBackendKey, providerOf, usesAgentKey, type BackendChoice, type BackendKey } from '../../shared/agentConnection.ts';
 import { modelLabel } from '../../shared/modelLabel.ts';
@@ -409,7 +410,8 @@ export function App() {
     return ids;
   }, [diagrams, savedZones, board.zoneIds, notes.zoneIds, layout?.zones, threads, snapshot?.runs]);
   const groups = useMemo(() => boardSessions && layout ? zonesWithCards(boardSessions, layout, keptZones) : [], [boardSessions, layout, keptZones]);
-  const scope = useZoneFocus(groups, !!layout && !!boardSessions, send);
+  const activity = useMemo(() => zoneActivity(sessions, layout), [sessions, layout]);
+  const scope = useZoneFocus(groups, !!layout && !!boardSessions, send, activity);
   const links = useMemo(() => linesOf(snapshot?.runs?.filter(run => !run.board)), [snapshot?.runs]);
   const waits = useMemo(() => cardWaits(snapshot?.runs), [snapshot?.runs]);
   const conversations = useMemo(() => {

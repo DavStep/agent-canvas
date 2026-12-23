@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Layout } from '../../../shared/types.ts';
 import { applyLayoutOp } from '../../../shared/layoutOps.ts';
 import { useZoneFocus, ZoneFocus, type ZoneScope } from '../canvas/zoneFocus.ts';
+import { zoneActivity } from '../canvas/zoneActivity.ts';
 import { dropdownOptions } from './dropdownTestUtils.ts';
 import { ZonePicker } from './ZonePicker.tsx';
 
@@ -25,7 +26,7 @@ function Pickers() {
     await commit(op);
     saved = applyLayoutOp(layout, op);
     setLayout(saved);
-  });
+  }, zoneActivity([], layout));
   return h(ZoneFocus.Provider, { value: scope }, h(ZonePicker, { sessions: [] }), h(ZonePicker, { rail: true, sessions: [] }));
 }
 

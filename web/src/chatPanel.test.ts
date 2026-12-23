@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The whole page in the DOM: a card opens its chat in a panel beside the canvas, Full screen
 // gives the full layout, and Esc steps back one level at a time.
-import { chooseOption } from './components/dropdownTestUtils.ts';
+import { chooseOption, dropdownOptions } from './components/dropdownTestUtils.ts';
 import { newNote } from '../../shared/boardNotes.ts';
 import { newItemId } from '../../shared/boardItems.ts';
 import { act, createElement, StrictMode } from 'react';
@@ -186,6 +186,113 @@ it('opens a project mind board from its zone and keeps Escape inside the editor'
   expect(q('dialog.mb-editor')).toBeNull();
   expect(q('#ex-tab-Boards')?.getAttribute('aria-selected')).toBe('true');
   expect(openChat).not.toHaveBeenCalled();
+});
+
+describe('who is working, by zone', () => {
+  beforeEach(() => { Object.assign(window.canvas!, { projectChat: async () => null }); });
+  afterEach(() => localStorage.clear());
+  const at = (id: string, folder: string, more: Partial<Snapshot['sessions'][number]> = {}) =>
+    session({ id, name: id, folder, cwd: `/work/${folder}`, state: 'working', ...more });
+  const zone = (folder: string, i: number) => ({ id: `folder:${folder}`, name: folder, kind: 'folder' as const, folder, x: i * 900, y: 0, hueIndex: i });
+  const layout: Snapshot['layout'] = { version: 1, assignments: { moved: 'mine' }, zones: [
+    zone('alpha', 0), zone('beta', 1), { ...zone('quiet', 2), path: '/work/quiet' }, { ...zone('gone', 3), hiddenAt: 1 },
+    { id: 'mine', name: 'Mine', kind: 'custom', folder: null, x: 3600, y: 0, hueIndex: 4 },
+  ] };
+  const sessions = [
+    at('claude', 'alpha'), at('codex', 'alpha', { provider: 'codex' }), at('acp', 'beta', { provider: 'acp' }),
+    at('lead', 'alpha', { state: 'idle' }), at('second', 'alpha'), at('moved', 'alpha'), at('back', 'gone'),
+    at('approval', 'beta', { state: 'needs_you', need: 'permission' }), at('question', 'beta', { state: 'needs_you', need: 'question' }),
+    at('cut', 'beta', { state: 'needs_you', need: 'interrupted' }), at('unread', 'beta', { state: 'unknown' }),
+  ];
+  const snapshot: Snapshot = { ...SNAPSHOT, sessions, layout, projectChats: { '/work/alpha': 'lead' },
+    projectConversations: [{ id: 'second', folder: '/work/alpha', connection: 'codex-login', profile: 'm|high' }] };
+  const show = (s: Partial<Snapshot>) => act(async () => publishSnapshot({ ...snapshot, ...s }));
+  /** Working per zone as each place says it. All must agree, and add up to the top bar. */
+  const counts = () => {
+    const picker = (sel: string) => Object.fromEntries(dropdownOptions(q(sel)!).map(row =>
+      [row.value, Number(row.querySelector('.option-working')!.textContent)]));
+    const board = picker('button.board-zone-picker');
+    expect(picker('button.rail-filter')).toEqual(board);
+    const { '': total, ...zones } = board;
+    for (const [id, n] of Object.entries(zones)) {
+      const el = q(`[data-zone-id="${id}"]`)!;
+      expect(Number(el.querySelector('.zone-working')?.textContent ?? 0)).toBe(n);
+      expect(el.querySelector('.zone-label')!.getAttribute('aria-label')!.includes(`, ${n} working,`)).toBe(n > 0);
+    }
+    expect([...document.querySelectorAll('.board-total')].at(-1)!.textContent).toBe(`${total} working`);
+    expect(Object.values(zones).reduce((a, b) => a + b, 0)).toBe(total);
+    return zones;
+  };
+
+  it('counts every provider, linked checkout and second orchestrator once, in its own zone', async () => {
+    await render();
+    await show({});
+    expect(counts()).toEqual({ 'folder:alpha': 3, 'folder:beta': 1, 'folder:quiet': 0, 'folder:gone': 1, mine: 1 });
+    const row = dropdownOptions(q('button.board-zone-picker')!).find(r => r.value === 'folder:alpha')!;
+    // The second orchestrator has no card of its own, so the zone's session total stays its cards'.
+    expect(row.ariaLabel ?? row.getAttribute('aria-label')).toBe('alpha, 3 working, 3 sessions');
+    expect(row.querySelector('small')!.textContent).toBe('3');
+    expect(q('[data-zone-id="folder:quiet"] .zone-working')).toBeNull();
+    // A tab reaches into the zone above, so a lower zone always lies over a higher one.
+    await show({ layout: { ...layout, zones: layout.zones.map((z, i) => ({ ...z, x: 0, y: (9 - i) * 700 })) } });
+    const zones = [...document.querySelectorAll<HTMLElement>('.zone')];
+    const y = (el: HTMLElement) => parseFloat(el.style.translate.split(' ')[1]!), depth = (el: HTMLElement) => Number(el.style.getPropertyValue('--zone-depth'));
+    expect([...zones].sort((a, b) => depth(a) - depth(b))).toEqual([...zones].sort((a, b) => y(a) - y(b)));
+    expect(zones.every(el => depth(el) < 0)).toBe(true);
+  });
+
+  it('drops a session that finishes, stops, asks, is archived or goes away, on that snapshot', async () => {
+    await render();
+    await show({});
+    const change = (id: string, more: Partial<Snapshot['sessions'][number]>) => sessions.map(s => s.id === id ? { ...s, ...more } : s);
+    for (const more of [{ state: 'idle' }, { state: 'needs_you', need: 'reply' }, { state: 'needs_you', need: 'interrupted' },
+      { state: 'needs_you', need: 'permission' }, { state: 'unknown' }] as const) {
+      await show({ sessions: change('codex', more) });
+      expect(counts()['folder:alpha']).toBe(2);
+      await show({});
+      expect(counts()['folder:alpha']).toBe(3);
+    }
+    await show({ layout: { ...layout, archivedChats: { claude: 'claude' } } });
+    expect(counts()['folder:alpha']).toBe(2);
+    await show({ sessions: sessions.filter(s => s.id !== 'acp') });
+    expect(counts()['folder:beta']).toBe(0);
+    await show({ sessions: sessions.map(s => ({ ...s, state: 'idle' as const })) });
+    expect(Object.values(counts()).every(n => n === 0)).toBe(true);
+    expect(q('.zone-working')).toBeNull();
+  });
+
+  it('says the same number inside a zone, and lists each session behind it', async () => {
+    await render();
+    await show({});
+    await chooseOption(q('button.board-zone-picker')!, 'folder:alpha');
+    expect([...document.querySelectorAll('.board-total')].at(-1)!.textContent).toBe('3 working');
+    expect(document.querySelectorAll('#running-sessions [role="menuitem"]')).toHaveLength(3);
+    expect([...document.querySelectorAll('.rail-group')].find(g => g.querySelector('h2')?.textContent?.includes('Working'))
+      ?.querySelectorAll('.rail-row')).toHaveLength(3);
+    expect(q('.zone.is-bare .zone-working')).toBeNull();
+    await chooseOption(q('button.board-zone-picker')!, '');
+  });
+
+  it('sizes the tabs in steps, writing the board only when a step is crossed', async () => {
+    await render();
+    await show({});
+    const board = q('.board')!, scale = () => Number(/scale\(([^)]+)\)/.exec(board.style.transform)![1]);
+    const seen = new Set<string>();
+    let writes = 0;
+    const observer = new MutationObserver(list => { writes += list.length; });
+    observer.observe(board, { attributes: true, attributeFilter: ['data-tab-step'] });
+    await act(async () => {
+      for (let i = 0; i < 90; i++) {
+        q('.workspace')!.dispatchEvent(new WheelEvent('wheel', { deltaY: 3, ctrlKey: true, cancelable: true }));
+        const k = scale();
+        expect(board.dataset.tabStep).toBe(k >= .85 ? '0' : k >= .62 ? '1' : k >= .45 ? '2' : '3');
+        seen.add(board.dataset.tabStep!);
+      }
+    });
+    observer.disconnect();
+    expect(seen.has('3')).toBe(true);
+    expect(writes).toBeLessThanOrEqual(3);
+  });
 });
 
 describe('the chat panel', () => {

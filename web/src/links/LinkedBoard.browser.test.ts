@@ -13,6 +13,7 @@ import { Canvas } from './components/Canvas.tsx';
 import { BoardShell } from './components/BoardShell.tsx';
 import { ZoneFocus, useZoneFocus } from './canvas/zoneFocus.ts';
 import { usePanZoom } from './canvas/usePanZoom.ts';
+import { zoneActivity } from './canvas/zoneActivity.ts';
 import { session } from './testSession.ts';
 import './theme.css';
 import './app.css';
@@ -52,7 +53,7 @@ function Fixture(){
   const groups=[{zone,cards},{zone:other,cards:[]}];
   const runs=state==='missing'?launches:[...launches,state==='working'?{...run,status:'waiting',edges:run.edges.map(e=>({...e,state:'working'}))}:run];
   if(state==='external') runs.push({...launches[0],id:'outside',node:'work',edges:[{from:'w0',state:'working'}]});
-  const scope=useZoneFocus(groups,true,noop);
+  const scope=useZoneFocus(groups,true,noop,zoneActivity(cards,{...layout,assignments:Object.fromEntries(cards.map(s=>[s.id,zone.id]))}));
   const ws=useRef(null), view=usePanZoom(ws);
   window.controls={view,choose:scope.choose,update,jump,select};
   return <ZoneFocus.Provider value={scope}><BoardShell zones={layout.zones} groups={groups} sessions={cards}

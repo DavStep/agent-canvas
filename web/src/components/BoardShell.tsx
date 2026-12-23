@@ -271,7 +271,8 @@ export function BoardTotal({ state, n, label }: { state: 'needs' | 'working'; n:
 
 export function BoardShell(props: BoardShellProps) {
   const { connected } = props;
-  const focused = useContext(ZoneFocus)?.current;
+  const scope = useContext(ZoneFocus);
+  const focused = scope?.current;
   const sessions = useMemo(() => {
     if (!focused || !props.sessions) return props.sessions;
     const ids = new Set(focused.cards.map(s => s.id));
@@ -283,7 +284,8 @@ export function BoardShell(props: BoardShellProps) {
   const [archiveOpen, setArchiveOpen] = useState(false);
   const total = sessions?.length ?? null;
   const needs = sessions ? needsCount(sessions) : 0;
-  const working = sessions?.filter((s) => s.state === 'working').length ?? 0;
+  const running = (focused ? scope?.activity.byZone.get(focused.zone.id) : scope?.activity.working) ?? [];
+  const working = running.length;
   // Auto follows the responsive navigation width. Explicit toggles take effect immediately.
   const [sidebar, setSidebar] = useState<'auto' | 'open' | 'closed'>('auto');
   const navigation = useRef<HTMLDivElement>(null);
@@ -366,7 +368,7 @@ export function BoardShell(props: BoardShellProps) {
                   <button className="working-count" type="button" popoverTarget="running-sessions" aria-haspopup="menu" onKeyDown={openMenuOnArrow} disabled={!working} aria-label={`Show ${working} running sessions`}>{working > 0 && <MatrixGlyph state="working" />}<Roll value={working} /> working</button>
                   <MenuSurface id="running-sessions" className="running-sessions" label="Running sessions">
                     <h2>Running sessions</h2>
-                    {(focused ? focused.cards : props.groups.flatMap(g => g.cards)).filter(s => s.state === 'working').map(s =>
+                    {running.map(s =>
                       <button role="menuitem" type="button" key={s.id} onClick={e => { props.onJump(s.id, e.currentTarget, e.detail === 0); e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover(); }}>
                         <strong>{titleOf(s)}</strong><span>{s.recentSteps?.findLast(t => t.status === 'running')?.label || s.activity || s.folder}</span>
                       </button>)}

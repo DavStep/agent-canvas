@@ -1,12 +1,15 @@
 import { createContext, useCallback, useEffect, useMemo, useState } from 'react';
 import type { LayoutOp } from '../../../shared/types.ts';
 import type { ZoneGroup } from '../components/JumpBox.tsx';
+import type { ZoneActivity } from './zoneActivity.ts';
 import { mergePickerOrder, pickerOrderKey, readPickerOrder } from './zonePickerOrder.ts';
 
 const key = 'agent-canvas:focused-zone';
 
 export interface ZoneScope {
   pickerGroups: ZoneGroup[];
+  /** Who is working, by zone: every working count on the page reads this. */
+  activity: ZoneActivity;
   editZone(op: Extract<LayoutOp, { type: 'editZone' }>): Promise<void>;
   orderVisible(ids: string[]): void;
   current: ZoneGroup | null;
@@ -16,7 +19,7 @@ export interface ZoneScope {
 export const ZoneActionsHost = createContext<HTMLElement | null>(null);
 export const ZoneFocus = createContext<ZoneScope | null>(null);
 
-export function useZoneFocus(groups: ZoneGroup[], ready: boolean, editZone: ZoneScope['editZone']): ZoneScope {
+export function useZoneFocus(groups: ZoneGroup[], ready: boolean, editZone: ZoneScope['editZone'], activity: ZoneActivity): ZoneScope {
   const [id, setId] = useState(() => {
     try { return localStorage.getItem(key); } catch { return null; }
   });
@@ -40,5 +43,5 @@ export function useZoneFocus(groups: ZoneGroup[], ready: boolean, editZone: Zone
   }, [groups, order]);
   const current = groups.find(g => g.zone.id === id) ?? null;
   useEffect(() => { if (ready && id && !current) choose(null); }, [ready, id, current, choose]);
-  return useMemo(() => ({ pickerGroups, current, choose, orderVisible, editZone }), [pickerGroups, current, choose, orderVisible, editZone]);
+  return useMemo(() => ({ pickerGroups, activity, current, choose, orderVisible, editZone }), [pickerGroups, activity, current, choose, orderVisible, editZone]);
 }
