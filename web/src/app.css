@@ -172,16 +172,20 @@
 /* Addition: the one quiet line on an empty canvas. */
 .canvas-hint { position: absolute; inset: 0; display: grid; place-items: center; font: 400 12px/16px var(--font-mono); color: var(--muted); }
 
-/* Who is working, on a tab riding the zone's top edge: outside the header row, so names, totals and
-   controls keep their place. It grows in steps as the board recedes (Canvas.tsx) and stays readable
-   at 30%; at its largest it reaches 47px up, through the 32px gap and into the padding of the zone above. */
-.zone-working { position: absolute; left: 12px; bottom: calc(100% - 10px); height: 20px; box-sizing: border-box; padding: 0 8px 0 5px;
+/* Who is working: a bare plate and figure in the gap above the zone, in line with its icon. No box, as
+   the card's own "working" label has none. Its scale steps up as the board recedes (Canvas.tsx,
+   TAB_STEPS), so the figure stays 11 to 13px on the screen, and the largest still fits the 32px gap. */
+.zone-working { position: absolute; left: var(--space-4); bottom: calc(100% + 6px); height: 8px;
   display: inline-flex; align-items: center; gap: 5px; pointer-events: none; transform-origin: left bottom;
-  border: 1px solid var(--shell-edge); border-radius: 99px; background: var(--shell-surface); color: var(--foreground);
-  font: 500 13px/16px var(--font-mono); font-variant-numeric: tabular-nums; }
-.board[data-tab-step="1"] .zone-working { transform: scale(1.37); }
-.board[data-tab-step="2"] .zone-working { transform: scale(1.9); }
-.board[data-tab-step="3"] .zone-working { transform: scale(2.82); }
+  color: var(--live); font: 500 11px/8px var(--font-mono); font-variant-numeric: tabular-nums; }
+.zone-working .mx { width: 9px; height: 9px; }
+.board[data-tab-step="0"] .zone-working { transform: scale(1.18); }
+.board[data-tab-step="1"] .zone-working { transform: scale(1.43); }
+.board[data-tab-step="2"] .zone-working { transform: scale(1.73); }
+.board[data-tab-step="3"] .zone-working { transform: scale(2.09); }
+.board[data-tab-step="4"] .zone-working { transform: scale(2.5); }
+.board[data-tab-step="5"] .zone-working { transform: scale(2.95); bottom: calc(100% + 4px); }
+.board[data-tab-step="6"] .zone-working { transform: scale(3.34); bottom: calc(100% + 3px); }
 
 /* The zone label carries the project color over a neutral surface. */
 .zone { position: absolute; min-width: 264px; min-height: 96px; --zone-header-height: calc(2 * var(--space-4));

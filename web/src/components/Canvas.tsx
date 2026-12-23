@@ -131,6 +131,8 @@ export function slotAt(zone: HTMLElement, x: number, y: number, dragged: string)
 /** Board units kept free above a working zone when the board is fitted, so its tab (app.css, `.zone-working`)
     clears the top bar at every step of its size. */
 const TAB_ROOM = 36;
+/** The least zoom of each size the working tabs take (app.css); below the last they take one more. */
+const TAB_STEPS = [0.85, 0.7, 0.58, 0.48, 0.4, 0.34];
 
 /** Zones to draw, each with its cards in the given order. Folder zones without sessions are hidden,
     and so are removed ones until one of their sessions comes back. A folder zone that knows its
@@ -230,7 +232,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
       board.current.toggleAttribute('data-distant', k < 0.5);
       // The working tabs grow in steps as the board recedes. Written only when a step is crossed:
       // a property set on every zoom frame would restyle every card.
-      const step = k >= 0.85 ? '0' : k >= 0.62 ? '1' : k >= 0.45 ? '2' : '3';
+      const at = TAB_STEPS.findIndex(least => k >= least), step = String(at < 0 ? TAB_STEPS.length : at);
       if (board.current.dataset.tabStep !== step) board.current.dataset.tabStep = step;
     }
     // The board's globes pick their picture from the size they have on the screen (agent/boardGlobes.ts).

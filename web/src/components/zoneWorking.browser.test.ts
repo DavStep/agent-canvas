@@ -55,14 +55,14 @@ it.skipIf(!testBrowserReady())('keeps each working tab readable and uncovered at
         : { contentType: 'text/html', body: '<!doctype html><html class="desktop"><link rel="stylesheet" href="a.css"><style>.zone-working{pointer-events:auto!important}</style><div class="app"></div><script type="module" src="a.js"></script></html>' }));
     await page.goto('http://canvas.test/');
     await page.locator('.zone-working').nth(2).waitFor();
-    for (const k of [0.3, 0.44, 0.45, 0.62, 0.85, 1]) {
+    for (const k of [0.3, 0.339, 0.34, 0.4, 0.48, 0.58, 0.7, 0.85, 1]) {
       const tabs = await page.evaluate(async k => {
         (window as unknown as { view: { glideTo(t: object): void } }).view.glideTo({ x: 40, y: 80, k });
         await new Promise(r => setTimeout(r, 60));
-        const things = [...document.querySelectorAll('.zone .card, .zone-label .name, .zone-label .n, .zone-label button')].map(el => el.getBoundingClientRect());
+        const things = [...document.querySelectorAll('.zone')].map(el => el.getBoundingClientRect());
         return [...document.querySelectorAll('.zone-working')].map(el => {
           const r = el.getBoundingClientRect();
-          return { digits: 13 * r.height / 20,
+          return { digits: 11 * r.height / 8,
             onTop: [.1, .5, .9].every(y => el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height * y))),
             covers: things.some(t => t.left < r.right && t.right > r.left && t.top < r.bottom - .5 && t.bottom > r.top + .5) };
         });

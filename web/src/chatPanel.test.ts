@@ -301,13 +301,13 @@ describe('who is working, by zone', () => {
       for (let i = 0; i < 90; i++) {
         q('.workspace')!.dispatchEvent(new WheelEvent('wheel', { deltaY: 3, ctrlKey: true, cancelable: true }));
         const k = scale();
-        expect(board.dataset.tabStep).toBe(k >= .85 ? '0' : k >= .62 ? '1' : k >= .45 ? '2' : '3');
+        expect(board.dataset.tabStep).toBe(String([.85, .7, .58, .48, .4, .34, 0].findIndex(least => k >= least)));
         seen.add(board.dataset.tabStep!);
       }
     });
     observer.disconnect();
-    expect(seen.has('3')).toBe(true);
-    expect(writes).toBeLessThanOrEqual(3);
+    expect(seen.has('6')).toBe(true);
+    expect(writes).toBeLessThanOrEqual(6);
   });
 });
 
