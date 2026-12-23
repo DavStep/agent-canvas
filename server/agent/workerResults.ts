@@ -1,4 +1,7 @@
 // A result belongs to a marked submission. A newer answer in the same chat is never substituted.
+import type { UpdateTarget } from '../../shared/activation.ts';
+import type { UpdateRun } from '../../electron/appUpdate.ts';
+import { followActivation, updateLaunch } from './activation.ts';
 import { assignmentPrompt, coordinationNote } from './assignmentPrompt.ts';
 import type { AssignmentEvidence, AssignmentQueue, WorkerAssignment } from '../../shared/types.ts';
 import { markSubmission, submissionKey, operationTitle, isOperation, type OperationRef } from '../../shared/operations.ts';
@@ -85,8 +88,12 @@ export function workerResult(state: Pick<ChatState, 'items' | 'turn'>, key: stri
   if (/^(?:API Error:|You've hit your .*limit|Claude AI usage limit reached)/i.test(answer)) return { outcome: 'interrupted' };
   if (answer) {
     const steps = turn.flatMap(i => i.kind === 'tool' ? [toolStep(i)] : []);
+    const evidence = assignmentEvidence(answer, steps, parts.at(-1)!.at);
+    const activation = updateLaunch(turn.flatMap(i => i.kind === 'tool' && i.tool === 'command' && i.status === 'done' &&
+      (i.exitCode === null || i.exitCode === 0) ? [{ command: i.target, output: i.output ?? '', at: i.at }] : []));
+    if (activation && evidence) evidence.activation = activation;
     return { outcome: declaredOutcome(answer)?.kind === 'blocked' ? 'blocked' : 'finished',
-      evidence: assignmentEvidence(answer, steps, parts.at(-1)!.at),
+      evidence,
       final: { id: parts.at(-1)!.id, answer, start: prompt.at }, excerpt: answer.length > 650 ? answer.slice(0, 649) + '…' : answer };
   }
   // Another submission can steer the same turn. Without its own final answer this one's outcome is unknown.
@@ -172,6 +179,7 @@ export class WorkerResults {
   }
 
   private save() {
+    this.lastUpdate = undefined;
     this.deps.changed?.();
     if (this.file) this.writes = this.writes.catch(() => {}).then(() => saveJsonAtomic(this.file!, { deliveries: this.rows }));
     return this.writes;
@@ -227,6 +235,55 @@ export class WorkerResults {
     const matches = this.rows.filter(r => r.origin === origin && r.worker === worker);
     return matches.length === 1 && !matches[0]!.superseded ? matches[0]!.key : undefined;
   }
+  private lastUpdate?: string;
+  // Reuse the updater watcher. Only hash the archive for the exact
+  // request that has just finished, once per launch.
+  async followUpdate(run: UpdateRun | null, alive: boolean, readArchive: () => Promise<UpdateTarget | undefined>) {
+    const key = JSON.stringify([run, alive]);
+    if (key === this.lastUpdate) return;
+    this.lastUpdate = key;
+    const pending = this.rows.flatMap(row => row.outcome === 'finished' && row.evidence?.activation?.id &&
+      row.evidence.activation.phase !== 'confirmed' ? [row.evidence] : []);
+    if (!pending.length) return;
+    const matching = run?.id && pending.some(e => e.activation!.id === run.id)
+      && this.rows.filter(r => r.evidence?.activation?.id === run.id).length === 1;
+    const running = run?.phase === 'done' && matching ? await readArchive() : undefined;
+    if (key !== this.lastUpdate) return;
+    let changed = false;
+    for (const evidence of pending) {
+      const next = followActivation(evidence.activation!, run, alive, running, Date.now());
+      if (next.phase === 'starting') this.lastUpdate = undefined;
+      if (JSON.stringify(next) === JSON.stringify(evidence.activation)) continue;
+      evidence.activation = next;
+      changed = true;
+    }
+    if (changed) await this.save();
+  }
+
+  // Older receipts parsed negated delivery claims as successes. Re-read
+  // only their own keyed notice, preserving the original check verdict.
+  async restoreDeclarations(answer: (origin: string, worker: string, key: string) => string | undefined) {
+    let changed = false;
+    for (const row of this.rows) {
+      const e = row.evidence;
+      if (!row.worker || row.outcome !== 'finished' || !e?.outcome.declared || !e.outcome.where ||
+        !['installed', 'released'].includes(e.outcome.where.at)) continue;
+      const text = answer(row.origin, row.worker, row.key);
+      if (!text) continue;
+      const parsed = declaredOutcome(text);
+      const header = text.trim().split('\n')[0]!.replace(/[*_`]/g, '');
+      const negated = new RegExp('\\b(?:not|never|without)\\s+(?:yet\\s+)?' + e.outcome.where.at + '\\b', 'i');
+      if (!parsed || parsed.where || !negated.test(header)) continue;
+      delete e.outcome.where;
+      if (e.report?.status === 'done') {
+        if (e.report.checkPassed) e.report = { status: 'done', word: 'Checks passed', checkPassed: true };
+        else delete e.report;
+      }
+      changed = true;
+    }
+    if (changed) await this.save();
+  }
+
   async restoreDetails(names: ReadonlyMap<string, { title: string; reason?: string; evidence?: AssignmentEvidence }>) {
     let changed = false;
     for (const row of this.rows) {
@@ -242,8 +299,12 @@ export class WorkerResults {
         const corrected = prior?.outcome.kind === 'unverified' && prior.outcome.note && !prior.walkthroughPassed
           && (!prior.report || prior.report.status === 'done') && evidence.outcome.kind === 'verified'
           && evidence.outcome.declared && JSON.stringify(prior.outcome.where) === JSON.stringify(evidence.outcome.where);
+        if (prior && evidence.activation && (!prior.activation || !prior.activation.id && evidence.activation.id)) {
+          prior.activation = evidence.activation;
+          changed = true;
+        }
         if (!row.evidence || corrected || (evidence.walkthroughPassed && !row.evidence.walkthroughPassed)) {
-          row.evidence = evidence;
+          row.evidence = prior?.activation ? { ...evidence, activation: prior.activation } : evidence;
           changed = true;
         }
         if (row.outcome === 'unknown') {

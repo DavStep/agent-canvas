@@ -5,7 +5,7 @@ import { infraResult } from './chatKind.ts';
 import { stepStatus, type StepView } from './plans.ts';
 import type { SessionView } from './types.ts';
 
-export type InfraTaskResult = Pick<StepView, 'status' | 'word'>;
+export type InfraTaskResult = Pick<StepView, 'status' | 'word' | 'installerTurnAt'>;
 
 export function infraTaskResult(s: SessionView, linked?: InfraTaskResult, jobTitle?: string, appVersion?: string): InfraTaskResult | undefined {
   if (s.interruption || (s.state !== 'idle' && !(s.state === 'needs_you' && s.need === 'reply'))) return;
@@ -13,6 +13,7 @@ export function infraTaskResult(s: SessionView, linked?: InfraTaskResult, jobTit
   const result = infraResult(s);
   if (result && result.status !== 'done') return result;
   if (linked && linked.status !== 'done' && linked.status !== 'skipped') return linked;
+  if (linked?.status === 'done' && linked.installerTurnAt !== undefined && (s.lastPromptAt ?? 0) <= linked.installerTurnAt) return linked;
   if (s.ownerChecked && s.outcome?.kind === 'unverified') return { status: 'done', word: 'Checked by you' };
   if (!result && s.outcome?.kind !== 'verified') return;
   if (s.outcome?.kind === 'planned' || s.outcome?.kind === 'blocked') return;

@@ -11,6 +11,7 @@
 // bar names the busy sessions with Install now and Cancel; the app answers "ack" so the script
 // knows it will quit by itself (an older app that never answers is asked to quit the old way),
 // quits as soon as nothing is busy, at once on Install now, and on Cancel answers "cancel".
+import { isTarget, type UpdateTarget } from '../shared/activation.ts';
 import { INTEGRATION_REF } from '../shared/integrationBranch.ts';
 import { BUILD_INPUTS, BUILD_PATHS, shippedInput } from '../shared/buildInputs.ts';
 import { execFile } from 'node:child_process';
@@ -130,7 +131,7 @@ export async function appRoots(root: string): Promise<string[]> {
 
 /** What update-app.sh writes as it goes. The first three are a run in progress; the rest end one. */
 export type RunPhase = UpdatePhase | 'put-off' | 'cancelled' | 'refused' | 'failed' | 'done';
-export interface UpdateRun { phase: RunPhase; pid: number; at: number; note?: string }
+export interface UpdateRun { id?: string; target?: UpdateTarget; phase: RunPhase; pid: number; at: number; note?: string }
 const ACTIVE: readonly RunPhase[] = ['building', 'waiting', 'installing'];
 const PHASES: readonly RunPhase[] = [...ACTIVE, 'put-off', 'cancelled', 'refused', 'failed', 'done'];
 
@@ -138,7 +139,9 @@ export function parseRun(text: string): UpdateRun | null {
   try {
     const r = JSON.parse(text) as Record<string, unknown>;
     if (!PHASES.includes(r.phase as RunPhase) || typeof r.pid !== 'number' || typeof r.at !== 'number') return null;
-    return { phase: r.phase as RunPhase, pid: r.pid, at: r.at, ...(typeof r.note === 'string' && r.note !== '' ? { note: r.note } : {}) };
+    return { phase: r.phase as RunPhase, pid: r.pid, at: r.at,
+      ...(typeof r.id === 'string' && /^[a-f0-9-]{36}$/i.test(r.id) && { id: r.id }),
+      ...(isTarget(r.target) && { target: r.target }), ...(typeof r.note === 'string' && r.note !== '' ? { note: r.note } : {}) };
   } catch {
     return null;
   }
@@ -178,6 +181,7 @@ export interface UpdateWatchDeps {
   /** The state update-app.sh last wrote, or null. */
   run?(): Promise<UpdateRun | null>;
   alive?(pid: number): boolean;
+  observed?(run: UpdateRun | null, live: boolean): void;
   /** Answers the script: "ack" (this app quits by itself) or "cancel". */
   reply?(word: 'ack' | 'cancel'): void;
   /** The sessions a quit now would interrupt. */
@@ -294,7 +298,9 @@ export class UpdateWatch {
   async follow(): Promise<void> {
     const r = await this.deps.run?.() ?? null;
     const alive = this.deps.alive ?? processAlive;
-    if (r !== null && ACTIVE.includes(r.phase) && alive(r.pid)) {
+    const live = r !== null && ACTIVE.includes(r.phase) && alive(r.pid);
+    this.deps.observed?.(r, live);
+    if (r && live) {
       this.unqueue();
       this.run = r;
       if (r.phase !== 'waiting') {

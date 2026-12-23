@@ -94,7 +94,7 @@ A finished turn is not by itself the step done. `stepNeeds` reads what the step'
 
 | Title | Needs | Short of it |
 |---|---|---|
-| install, reinstall, update-app ("Release new version and install") | installed: see below | "Released v0.1.10 · install pending" (To do); no place said: Needs check |
+| install, reinstall, update-app ("Release new version and install") | installed: see below | "Released v0.1.10 · install pending" (To do); missing activation proof: Activation unconfirmed |
 | release, publish, tag (not "release notes") | Released or Installed | "Merged to main · release pending" |
 | merge, pushed to main, onto main | Merged to main or further | "Branch x · not merged · merge pending" |
 | starts with verify, validate, test, check, recheck, run the tests | Changed · verified, or an operation's own passing check | Needs check |
@@ -126,29 +126,25 @@ The board, chat, sidebar and `update_plan` use the same review. Automated eviden
 The scheduler evaluates dependencies with automated evidence alone. A review cannot launch a worker,
 grant access or establish a passing check, merge, release or installation.
 
-#### Installed: which source decides
+#### Installation evidence
 
-Installed is the one stage this Mac can check for itself, so the app's own version decides where it is
-known. That version is `app.getVersion()` of an installed (packaged, non-demo) build, sent as
-`Snapshot.appVersion` and `PlanContext.appVersion`. It is the bundle the running app was launched from.
-A staged update changes nothing until it is installed: `update-app` waits for busy sessions and installs
-when the app quits, then reopens the new version.
+A marked worker that starts `npm run update-app` records the updater ID from its own command
+acknowledgement. The plan follows that ID through building, waiting for busy sessions and
+restarting. A timeout, cancellation, failure or missing proof explains what to do next.
+These states cannot be cleared by an owner check.
 
-| Chat's outcome | App runs | Step |
-|---|---|---|
-| Released vX or Installed vX | vX or newer | Done: "Installed vX" |
-| Released vX | older | To do: "Released vX · install pending", "This Mac still runs v…" |
-| Installed vX | older | To do: "Staged vX · install pending" (the chat installed nothing the app runs yet) |
-| Installed (any) | not known (a development build) | Done: the chat's word |
-| Released, Merged to main, a branch | not known | To do: "… · install pending" |
+The updater records the version, build number, revision and archive SHA-256 before waiting.
+After relaunch, the packaged app checks the completed update against the archive it holds open.
+Confirmed evidence stays on that assignment across later updates and chat reuse. A different
+archive built while waiting cannot satisfy the original target.
 
-The chat's outcome alone is not enough. "Installed vX" is the agent's own claim, and it is also written
-when the update is only staged. The app's version alone is not enough either, because a step's release
-must say which version it was. So where the version is known it is checked against the outcome's
-version (`compareVersions`, by number: 0.1.9 < 0.1.10). Why: the owner's "Release new version and
-install" showed ✓ on "Released v0.1.10" while the Mac ran v0.1.9 with v0.1.10 staged. Their v0.1.9
-build was older than the rule above; with it, the step reads "Released v0.1.10 · install pending" and
-counts as not done in "N of M".
+For older Codex updates without an ID, startup requires a unique marked turn, the updater's
+building and waiting records, the target and the independent verifier's pre-quit acknowledgement.
+Only a matching post-quit result in that worker's evidence can confirm the installation.
+
+For other installs, an explicit installed outcome still applies. An older running app contradicts
+that claim and leaves the step staged. A release alone cannot prove an installation, even when
+the running version matches or is newer. Extension versions are independent of the app.
 
 ## A finished plan quiets down
 

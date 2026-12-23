@@ -108,7 +108,7 @@ describe('a step is done only when its chat\'s outcome satisfies it', () => {
     expect(read('Release and install', { outcome: { kind: 'verified', declared: true, where: { at: 'installed', version: 'v0.1.9' } } }))
       .toMatchObject({ status: 'done', word: 'Installed v0.1.9' });
     // Nothing said about where the work went: someone has to look.
-    expect(read('Release and install', { outcome: { kind: 'unverified', declared: false } })).toMatchObject({ status: 'needs_you', word: 'Needs check' });
+    expect(read('Release and install', { outcome: { kind: 'unverified', declared: false } })).toMatchObject({ status: 'blocked', word: 'Activation unconfirmed' });
     expect(read('Merge to main', { outcome: { kind: 'verified', declared: true, where: { at: 'branch', branch: 'feat/x' } } })).toMatchObject({ status: 'pending', word: 'Branch feat/x · not merged · merge pending' });
   });
 
@@ -150,10 +150,10 @@ describe('a step is done only when its chat\'s outcome satisfies it', () => {
     expect(onMac('Release new version and install', released10, '0.1.9').steps[1]).toMatchObject({ status: 'pending', word: 'Released v0.1.10 · install pending', detail: 'This Mac still runs v0.1.9' });
     // The chat said Installed, but the update is only staged: the app still runs v0.1.9.
     expect(onMac('Release new version and install', installed10, '0.1.9').steps[1]).toMatchObject({ status: 'pending', word: 'Staged v0.1.10 · install pending' });
-    // The Mac runs it (or newer): done, whichever the chat said.
-    expect(onMac('Release new version and install', released10, '0.1.10').steps[1]).toMatchObject({ status: 'done', word: 'Installed v0.1.10' });
+    // Matching versions alone do not prove the release was installed.
+    expect(onMac('Release new version and install', released10, '0.1.10').steps[1]).toMatchObject({ status: 'blocked', word: 'Activation unconfirmed' });
     expect(onMac('Release new version and install', installed10, '0.1.11').steps[1]).toMatchObject({ status: 'done', word: 'Installed v0.1.10' });
-    expect(onMac('Release new version and install', released10, '0.1.10')).toMatchObject({ done: 2, status: 'done' });
+    expect(onMac('Release new version and install', released10, '0.1.10')).toMatchObject({ done: 1, status: 'blocked' });
     // Not known (a development build): the chat's word, Installed vX.
     expect(onMac('Release new version and install', installed10).steps[1]).toMatchObject({ status: 'done', word: 'Installed v0.1.10' });
     // A release-only step does not wait for the install.
@@ -222,11 +222,11 @@ it('keeps two assignments on one worker independent across cancellation, follow-
     { ...base, id: 'b', outcome: 'finished', evidence },
     { ...base, id: 'c', outcome: 'stopped' },
   ] };
-  expect(planView(plan, c).steps.map(s => s.word)).toEqual(['Installed v1.2.1', 'Needs check', 'Stopped']);
+  expect(planView(plan, c).steps.map(s => s.word)).toEqual(['Activation unconfirmed', 'Needs check', 'Stopped']);
   const next = structuredClone(c);
   next.workerAssignments![1]!.evidence!.walkthroughPassed = true;
   next.sessions = [session({ id: 'w', lastAnswer: 'Tests passed.', stateSince: 100 })];
-  expect(planView(plan, next)).toMatchObject({ done: 2, total: 3 });
+  expect(planView(plan, next)).toMatchObject({ done: 1, total: 3 });
   expect(planView(plan, { ...next, appVersion: '1.1.0' }).done).toBe(1);
 });
 

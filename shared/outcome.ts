@@ -69,9 +69,11 @@ function kindOf(words: string): OutcomeKind | null {
 }
 
 function whereOf(words: string): OutcomeWhere | undefined {
-  let m = new RegExp(String.raw`\binstalled\b(?:\s+(?:as\s+)?${VERSION})?`).exec(words);
+  // Read delivery fields, never a mention in review prose or a disclaimer.
+  const delivery = (stage: string) => new RegExp(String.raw`(?:^|[·|;,])\s*${stage}\b(?:\s+(?:as\s+)?${VERSION})?(?=\s*(?:$|[·|;,(.]))`).exec(words);
+  let m = delivery('installed');
   if (m) return { at: 'installed', version: m[1] ?? null };
-  m = new RegExp(String.raw`\breleased\b(?:\s+(?:as\s+)?${VERSION})?`).exec(words);
+  m = delivery('released');
   if (m) return { at: 'released', version: m[1] ?? null };
   if (/\bmerged\b(?!\s*:)(?![^·|;]*\bnot\b)|\b(?:on|pushed to|in) main\b/.test(words) && !/\bnot merged\b|\bunmerged\b/.test(words)) return { at: 'main' };
   m = new RegExp(String.raw`\bbranch\s+\`?${BRANCH}\`?`).exec(words);

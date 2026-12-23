@@ -125,6 +125,7 @@ import { ProcessReports } from '../server/agent/processReports.ts';
 import { UsageStore } from '../server/usage/store.ts';
 import { demoUsageSummary } from '../server/usage/demo.ts';
 import type { UsagePeriod, UsageSummary } from '../shared/usage.ts';
+import { runningArchive } from './runningArchive.ts';
 import { appRoots, checkoutRelease, parseRun, sourceStamp, uncommittedInputs, updateNotes, UpdateWatch, type UpdateLaunch, type UpdateRun } from './appUpdate.ts';
 import { inRoots, type UpdateNotes } from '../shared/appUpdate.ts';
 import { CANVAS_TOOLS } from '../server/agent/tools.ts';
@@ -484,7 +485,14 @@ const UPDATE_REPLY = path.join(os.homedir(), 'Library', 'Logs', 'agent-canvas-up
 /** The demo's pretend run (AGENT_CANVAS_DEMO_UPDATE=1): it builds, then waits on one busy session. */
 let demoRun: UpdateRun | null = null;
 const demoNow = (phase: UpdateRun['phase']): UpdateRun => ({ phase, pid: process.pid, at: Date.now() });
+let archiveProof: ReturnType<typeof runningArchive> | undefined;
 const appUpdate = new UpdateWatch({
+  observed: (run, live) => {
+    if (!appVersion || !buildInfo?.commit || !results) return;
+    const { releaseBuild, commit } = buildInfo;
+    void results.followUpdate(run, live, () =>
+      archiveProof ??= runningArchive(appVersion, releaseBuild, commit).catch(() => undefined)).catch(console.error);
+  },
   built: demoUpdate ? 'demo-build'
     : app.isPackaged && demo === null && buildInfo?.stamp && updateScript && existsSync(updateScript) ? buildInfo.stamp : null,
   stamp: () => (demoUpdate ? Promise.resolve('demo-checkout') : sourceStamp(buildInfo!.root)),
@@ -2344,6 +2352,12 @@ async function start(): Promise<void> {
       await saved;
       chats.note(origin, note);
     },
+  });
+  await results.restoreDeclarations((origin, worker, key) => {
+    const matches = chatNotes.of(origin).filter(n => n.worker === worker && n.id === 'worker-result-' + key);
+    const prefix = 'Worker result · finished\n';
+    const text = matches.length === 1 && matches[0]!.text;
+    return text && text.startsWith(prefix) ? text.slice(prefix.length) : undefined;
   });
   const background = canvasApi.background!;
   const discovery = Promise.resolve(running.refresh?.()).catch(console.error);

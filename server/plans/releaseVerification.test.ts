@@ -73,7 +73,8 @@ it('does not borrow another attempt’s evidence or drop explicit stages from a 
   expect(read({ attemptId: 'retry', evidence: { completedAt: now, outcome: { kind: 'unverified', declared: true } } }).detail).toContain('No passing check');
   expect(read({ outcome: 'blocked' }).status).toBe('blocked');
   expect(read({ evidence: { ...receipt.evidence, report: { status: 'failed', word: 'Tests failed' } } }).status).toBe('failed');
-  for (const title of ['Release the build', 'Publish on GitHub', 'Install on this Mac', 'Merge to main']) {
+  expect(read({ title: 'Install on this Mac' }).word).toBe('Activation unconfirmed');
+  for (const title of ['Release the build', 'Publish on GitHub', 'Merge to main']) {
     expect(read({ title }).word, title).toBe('Needs check');
   }
 });

@@ -1,7 +1,7 @@
 // Before plans retained queue metadata, continue_chat still returned the run, its exact
 // prerequisites and the step link in one tool acknowledgement. Only accept that result
 // when the durable delivery and the step's destination and link time agree.
-import type { BoardPlan, PlanStep } from '../../shared/plans.ts';
+import { stepNeeds, type BoardPlan, type PlanStep } from '../../shared/plans.ts';
 import type { WorkerAssignment } from '../../shared/types.ts';
 import type { WorkerResults } from '../agent/workerResults.ts';
 import { codexRolloutPath, legacyAssignmentDetails } from '../adapter/codex.ts';
@@ -55,12 +55,17 @@ export async function restorePlanResults(store: PlanStore, results: WorkerResult
   const assignments = results.assignments();
   await restoreLegacyPlanQueues(store, assignments, home).catch(error => console.warn('Plan queue history unavailable', error));
   const linked = new Set<string>();
+  const installs = new Set<string>();
   for (const a of assignments) {
     const plan = store.get(a.origin);
-    if (plan?.steps.some(s => s.chat === a.worker && (s.assignmentId ?? s.queue?.id) === a.id)) linked.add(a.id);
+    for (const step of plan?.steps ?? []) {
+      if (step.chat !== a.worker || (step.assignmentId ?? step.queue?.id) !== a.id) continue;
+      linked.add(a.id);
+      if (stepNeeds(step.title).stage === 'installed' && !a.evidence?.activation?.id) installs.add(a.attemptId ?? a.id);
+    }
   }
   const attempts = assignments.map(a => a.attemptId ? { ...a, id: a.attemptId } : a);
   const keys = new Set(assignments.filter(a => linked.has(a.id)).map(a => a.attemptId ?? a.id));
-  await results.restoreDetails(await legacyAssignmentDetails(home, attempts, keys, artifactDir));
+  await results.restoreDetails(await legacyAssignmentDetails(home, attempts, keys, artifactDir, installs));
   return results.assignments().filter(a => linked.has(a.id));
 }

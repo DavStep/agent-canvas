@@ -1,3 +1,4 @@
+import { historicalActivation } from '../plans/legacyActivation.ts';
 import { assignmentEvidence, walkthroughPassed } from '../agent/assignmentEvidence.ts';
 import { coordinationNote } from '../agent/assignmentPrompt.ts';
 import type { AssignmentEvidence, WorkerAssignment } from '../../shared/types.ts';
@@ -133,14 +134,14 @@ export function outcomeStep(row: Record<string, unknown>): TurnStep {
   return { kind: 'tool', text: typeof row.tool === 'string' ? row.tool : 'tool', ok: done };
 }
 
-/** Only short marked prompts for known receipts, once at startup. Images and tool output
-    stay in the provider database. A missing index or older schema leaves the receipt intact. */
+/** Read marked prompts and bounded evidence for known receipts once at startup.
+    A missing index or older schema leaves the receipt intact. */
 export async function legacyAssignmentDetails(home: string, assignments: readonly WorkerAssignment[],
-  linked: ReadonlySet<string> = new Set(), artifactDir?: (worker: string) => string) {
+  linked: ReadonlySet<string> = new Set(), artifactDir?: (worker: string) => string, installs: ReadonlySet<string> = new Set()) {
   const names = new Map<string, { title: string; reason?: string; evidence?: AssignmentEvidence }>();
   const blocked = new Set(assignments.filter(a => a.outcome === 'blocked' && !a.reason).map(a => a.id));
   const recover = new Set(assignments.filter(a => linked.has(a.id) && ['finished', 'unknown'].includes(a.outcome)
-    && (!a.evidence || a.evidence.outcome.kind === 'unverified' && !a.evidence.walkthroughPassed)).map(a => a.id));
+    && (installs.has(a.id) || !a.evidence || a.evidence.outcome.kind === 'unverified' && !a.evidence.walkthroughPassed)).map(a => a.id));
   const previous = new Map(assignments.map(a => [a.id, a.evidence?.completedAt]));
   const dispatched = new Map(assignments.map(a => [a.id, a.at]));
   const wanted = new Map<string, Set<string>>();
@@ -174,6 +175,13 @@ export async function legacyAssignmentDetails(home: string, assignments: readonl
       WHERE t.thread_id=?1 AND t.turn_id=?2 AND t.status='completed' AND i.item_type='agentMessage' AND i.rollout_ordinal>?3`) : null;
     const steps = final && db.prepare(`${OUTCOME_FIELDS} WHERE thread_id=? AND turn_id=? AND rollout_ordinal BETWEEN ? AND ?
       AND item_type IN ('commandExecution','fileChange','mcpToolCall','dynamicToolCall') ORDER BY rollout_ordinal DESC LIMIT ${OUTCOME_STEPS}`);
+    // Inspect bounded command acknowledgements only for marked install steps.
+    const commands = hasTimes && installs.size ? db.prepare(`SELECT created_at_ms AS at,
+      substr(json_extract(item_json,'$.command'),1,4096) AS command,
+      substr(json_extract(item_json,'$.aggregatedOutput'),1,4096) AS output
+      FROM thread_items WHERE thread_id=? AND turn_id=? AND rollout_ordinal BETWEEN ? AND ?
+      AND item_type='commandExecution' AND json_extract(item_json,'$.exitCode')=0
+      AND json_extract(item_json,'$.status')='completed' ORDER BY rollout_ordinal LIMIT ${OUTCOME_STEPS + 1}`) : null;
     for (const [thread, keys] of wanted) {
       // Newest first, so every prompt between a candidate and its final is in
       // this bounded page. A duplicate marker makes the submission ambiguous.
@@ -213,6 +221,15 @@ export async function legacyAssignmentDetails(home: string, assignments: readonl
         if (item && steps && typeof item.answer === 'string' && typeof item.completed_at === 'number') {
           const history = steps.all(thread, row.turn_id!, row.rollout_ordinal!, item.rollout_ordinal!).reverse().map(outcomeStep);
           evidence = assignmentEvidence(item.answer, history, item.completed_at * 1000);
+          if (evidence && commands && installs.has(key)) {
+            const log = commands.all(thread, row.turn_id!, row.rollout_ordinal!, item.rollout_ordinal!);
+            if (log.length <= OUTCOME_STEPS) {
+              const activation = await historicalActivation(log.map(c => ({
+                at: Number(c.at), command: String(c.command), output: String(c.output),
+              })), artifactDir?.('codex:' + thread), evidence.completedAt);
+              if (activation) evidence.activation = activation;
+            }
+          }
           if (evidence && await walkthroughPassed(artifactDir?.('codex:' + thread), String(item.item_id), item.answer,
             Number(item.started_at) * 1000, evidence.completedAt, evidence)) evidence.walkthroughPassed = true;
         }

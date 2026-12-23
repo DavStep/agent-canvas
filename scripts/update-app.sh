@@ -37,7 +37,9 @@ check_source() { (cd "$ROOT" && node scripts/install-source.ts); }
 if [[ -z $AC_UPDATE_DETACHED ]]; then
   # Checked here first, so a refusal shows in the terminal at once.
   check_source || exit 1
+  export AC_UPDATE_ID=$(uuidgen)
   AC_UPDATE_DETACHED=1 nohup perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' zsh "${0:A}" >>"$LOG" 2>&1 </dev/null &
+  print "Agent canvas update id: $AC_UPDATE_ID"
   print "Updating Agent canvas in the background; progress in $LOG (the app shows it in the Sessions sidebar)"
   exit 0
 fi
@@ -51,9 +53,14 @@ ACK_SECONDS=${UPDATE_ACK_SECONDS:-15}
 say() { print "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
 notify() { osascript -e "display notification \"$1\" with title \"Agent canvas update\"" >/dev/null 2>&1; }
 # Where the update is, for the app: one JSON line, replaced whole.
+target_field=''
+id_field=''
+if [[ $AC_UPDATE_ID =~ '^[a-fA-F0-9-]{36}$' ]]; then
+  id_field=",\"id\":\"$AC_UPDATE_ID\""
+fi
 state() {
   local note=${2//\\/\\\\}; note=${note//\"/\\\"}
-  print -r -- "{\"phase\":\"$1\",\"pid\":$$,\"at\":$(( $(date +%s) * 1000 ))${2:+,\"note\":\"$note\"}}" > "$STATE.tmp" && mv -f "$STATE.tmp" "$STATE"
+  print -r -- "{\"phase\":\"$1\",\"pid\":$$,\"at\":$(( $(date +%s) * 1000 ))$id_field$target_field${2:+,\"note\":\"$note\"}}" > "$STATE.tmp" && mv -f "$STATE.tmp" "$STATE"
 }
 # pgrep skips its own ancestors, and a chat hosted by the app has the app as one, so match ps exactly.
 running() { ps -axo command= | grep -qxF "$BIN"; }
@@ -92,6 +99,11 @@ if ! npm run package; then
   exit 1
 fi
 
+if candidate=$(node scripts/update-target.ts); then
+  target_field=",\"target\":$candidate"
+else
+  say "Could not record the staged archive. Installation will need separate verification."
+fi
 was_running=0
 asked=0
 if running; then

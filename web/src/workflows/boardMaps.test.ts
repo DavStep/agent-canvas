@@ -89,7 +89,7 @@ it('locates a canvas-agent plan on its project before its queued worker starts',
     steps: [{ chat: 'plan:verify', planStatus: 'pending', state: 'Waiting' }] });
 });
 
-it('retains a mirrored finished step’s required release outcome and pending owner check', () => {
+it('retains a mirrored finished step’s missing installation evidence', () => {
   const s = board(), now = s.generatedAt;
   s.sessions = [{ ...demoSnapshot(now).sessions[0]!, id: 'install', name: 'Ship', state: 'idle', stateSince: now, lastPromptAt: now,
     outcome: { kind: 'verified', declared: true } }];
@@ -99,7 +99,7 @@ it('retains a mirrored finished step’s required release outcome and pending ow
   const flow: WorkflowRunView = { id: 'deployment', workflowId: 'deployment', name: 'Deployment', task: '', by: 'owner',
     folder: '/fixture/garden-dashboard', createdAt: now, status: 'done', reason: '', steps: [{ id: 'install', title: 'Install the release',
       node: 'install', index: 0, state: 'done', reason: '', after: [], safety: 'auto', provider: 'codex', review: false, actions: [] }] };
-  expect(boardMaps(s, s.layout, [flow])[0]!.steps[0]).toMatchObject({ planStatus: 'needs_you', state: 'Needs check' });
+  expect(boardMaps(s, s.layout, [flow])[0]!.steps[0]).toMatchObject({ planStatus: 'blocked', state: 'Activation unconfirmed' });
 });
 
 it('sizes unlinked operations and feature work using board kinds, including owner overrides', () => {

@@ -16,7 +16,10 @@ describe('finished infrastructure tasks', () => {
   it('uses the installed app version for release plus update jobs and respects release-only requests', () => {
     const task = { ...ship, name: 'Push all, new versioning, changelog and update the app' };
     expect(infraTaskResult(task, undefined, undefined, '0.1.9')?.word).toBe('Released v0.1.10 · install pending');
-    expect(infraTaskResult(task, undefined, undefined, '0.1.10')?.word).toBe('Installed v0.1.10');
+    expect(infraTaskResult(task, undefined, undefined, '0.1.10')?.word).toBe('Activation unconfirmed');
+    const activated = { status: 'done' as const, word: 'Installed v0.1.10', installerTurnAt: 200 };
+    expect(infraTaskResult(task, activated)?.word).toBe('Installed v0.1.10');
+    expect(infraTaskResult({ ...task, lastPromptAt: 300 }, activated)?.status).not.toBe('done');
     expect(infraTaskResult({ ...ship, name: 'Release', lastPrompt: 'Release only. Do not install.' })?.status).toBe('done');
   });
   it('keeps failed checks, blocked outcomes and idle chats with no success evidence', () => {

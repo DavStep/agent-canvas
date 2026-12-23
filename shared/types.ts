@@ -162,6 +162,7 @@ export function agentThreads(views: readonly SessionView[], max = 30): AgentThre
 
 export type AssignmentQueue = Pick<import('./runs.ts').QueuedRun, 'after' | 'mode'>;
 export interface AssignmentEvidence {
+  activation?: import('./activation.ts').Activation;
   completedAt: number;
   outcome: import('./outcome.ts').Outcome;
   report?: NonNullable<ReturnType<typeof import('./chatKind.ts').infraResult>>;

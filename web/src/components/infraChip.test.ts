@@ -39,7 +39,7 @@ describe('operational chat presentation', () => {
       expect(stepStatus({ ...step, chat: checks.id }, { sessions: [finished] })).toMatchObject({ word, status, chatKind: 'infra' });
     }
     // An install chat is held to installing: its passing tests alone are not the step done.
-    expect(stepStatus(step, { sessions: [{ ...s, lastAnswer: 'Tests passed.' }] })).toMatchObject({ status: 'needs_you', word: 'Needs check', chatKind: 'infra' });
+    expect(stepStatus(step, { sessions: [{ ...s, lastAnswer: 'Tests passed.' }] })).toMatchObject({ status: 'blocked', word: 'Activation unconfirmed', chatKind: 'infra' });
     expect(stepStatus(step, { sessions: [{ ...s, lastAnswer: 'Tests failed.' }] })).toMatchObject({ status: 'failed', word: 'Tests failed' });
     const finished = { ...s, outcome: { kind: 'verified', declared: true, where: { at: 'installed', version: 'v1.2.2' } } } as const;
     expect(stepStatus(step, { sessions: [finished] })).toMatchObject({ status: 'done', word: 'Installed v1.2.2', chatKind: 'infra' });

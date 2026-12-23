@@ -10,6 +10,7 @@
 // stepStatus below (pending, in progress, needs you, done, failed, blocked). Only a step no chat
 // carries takes a status from the agent. Pure, no `node:` imports: main, the tools and the page
 // share it.
+import { activationReasons, isTarget } from './activation.ts';
 import { withOwnerCheck, type OwnerCheck, type ReviewAction } from './planReview.ts';
 import { boardChatKind, infraResult, type ChatKind } from './chatKind.ts';
 import { readBrief } from './brief.ts';
@@ -80,6 +81,8 @@ export interface StepView {
   detail?: string;
   /** The chat to open for it, when one is on the canvas. */
   chat?: string;
+  /** Completion time of the installer turn, to exclude later work on its card. */
+  installerTurnAt?: number;
   /** When it became done or skipped (epoch ms): its chat's turn end, or the plan's last change. */
   settledAt?: number;
 }
@@ -110,7 +113,7 @@ export interface PlanContext {
       already resolved. */
   resolve?: (id: string) => string;
   /** The version of the app this Mac runs (an installed build's own, app.getVersion()); absent in a
-      development build or demo. An install step is done when it runs what the chat released. */
+      development build or demo. An older version contradicts an installation claim. */
   appVersion?: string;
 }
 
@@ -177,30 +180,26 @@ export function compareVersions(a: string, b: string): number | null {
 }
 
 /** Whether outcomes reach a stage; when they do not, how far they got, in words.
-    Installed is the one stage this Mac can check for itself: where the app's version is known it
-    decides. A chat that released vX is installed once the app runs vX or newer; one that says
-    Installed vX while the app still runs an older version only staged it. */
+    An older running version contradicts an install claim. A version match alone
+    cannot upgrade a release to an installation. */
 function stageShort(stage: Stage, outcomes: readonly (Outcome | undefined)[], appVersion?: string): Read | null {
   const wheres = outcomes.flatMap((o) => (o?.where ? [o.where] : []));
   const best = wheres.sort((a, b) => STAGE_RANK[b.at] - STAGE_RANK[a.at])[0];
   const version = versionOf(best);
   if (stage === 'installed' && appVersion && best && version) {
     const runs = compareVersions(appVersion, version);
-    if (runs !== null && runs >= 0) return null;
-    if (runs !== null) {
+    if (runs !== null && runs >= 0 && best.at === 'released') {
+      return { status: 'blocked', word: 'Activation unconfirmed', detail: activationReasons.missing };
+    }
+    if (runs !== null && runs < 0) {
       return { status: 'pending', word: `${best.at === 'installed' ? `Staged ${version}` : whereLabel(best)} · ${STAGE_PENDING.installed}`,
         detail: `This Mac still runs v${appVersion.replace(/^v/i, '')}` };
     }
   }
   if (best && STAGE_RANK[best.at] >= STAGE_RANK[stage]) return null;
   if (best) return { status: 'pending', word: `${whereLabel(best)} · ${STAGE_PENDING[stage]}`, detail: `The step needs it ${STAGE_SAID[stage]}` };
+  if (stage === 'installed') return { status: 'blocked', word: 'Activation unconfirmed', detail: activationReasons.missing };
   return { missingStage: stage, status: 'needs_you', word: 'Needs check', detail: `Its turn finished without saying it was ${STAGE_SAID[stage]}` };
-}
-
-/** The stage that word reads as reached: Installed vX once this Mac runs vX, though the chat said Released. */
-function reachedWord(stage: Stage, where: OutcomeWhere, appVersion?: string): string {
-  const version = versionOf(where);
-  return stage === 'installed' && where.at === 'released' && version && appVersion ? `Installed ${version}` : whereLabel(where);
 }
 
 /** The version a release or install outcome names. */
@@ -214,7 +213,7 @@ function satisfied(needs: StepNeeds, outcome: Outcome | undefined, done: Read, c
   if (needs.stage) {
     const short = stageShort(needs.stage, [outcome], appVersion);
     if (short) return { ...short, ...(done.chat ? { chat: done.chat } : {}), ...(done.chatKind ? { chatKind: done.chatKind } : {}) };
-    done = { ...done, word: reachedWord(needs.stage, outcome!.where!, appVersion) };
+    done = { ...done, word: whereLabel(outcome!.where!) };
   }
   const keep = { ...(done.chat ? { chat: done.chat } : {}), ...(done.chatKind ? { chatKind: done.chatKind } : {}) };
   if (needs.verified && !checkPassed && outcome?.kind !== 'verified') {
@@ -387,12 +386,35 @@ function automatedStep(step: PlanStep, ctx: PlanContext, depth: number, owner?: 
         if (v.status !== 'done') return { ...base, chat, status: v.status, word: STATUS_WORD[v.status] + ' · ' + v.done + ' of ' + v.total };
       }
     }
-    if (evidence && (source || receipt.superseded || !delegated)) {
+    if (evidence && (source || receipt.superseded || !delegated || needs.stage === 'installed')) {
       const report = evidence.report;
       if (report && report.status !== 'done') return { ...base, ...open, ...report };
       const required = open.chatKind === 'infra' ? withStage(needs, stepNeeds(receipt.title ?? '').stage) : needs;
-      return { ...base, ...open, ...satisfied(required, evidence.outcome, { ...open, status: 'done', word: report?.word ?? 'Done',
-        detail: evidence.walkthroughPassed ? 'Walkthrough checks passed' : outcomeText(evidence.outcome), settledAt: evidence.completedAt }, evidence.walkthroughPassed || report?.checkPassed, version) };
+      const activation = evidence.activation;
+      if (required.stage === 'installed' && activation && !/\b(?:plugins?|extensions?)\b/i.test(install)) {
+        const { phase, target, at } = activation;
+        const declared = versionOf(evidence.outcome.where);
+        if (phase === 'confirmed' && activation.id && isTarget(target) && at >= receipt.at && at + 1000 > evidence.completedAt &&
+          receipt.outcome === 'finished' &&
+          (!declared || compareVersions(declared, target.version) === 0)) {
+          const outcome: Outcome = { ...evidence.outcome, where: { at: 'installed', version: 'v' + target.version } };
+          return { ...base, ...open, ...satisfied(required, outcome, { ...open, status: 'done', word: 'Installed', installerTurnAt: evidence.completedAt,
+            detail: `Build ${target.build} · ${target.revision.slice(0, 7)} · running archive verified`, settledAt: at },
+            evidence.walkthroughPassed || report?.checkPassed, version) };
+        }
+        const word = phase === 'waiting' ? 'Waiting for sessions' : phase === 'building' ? 'Building'
+          : phase === 'starting' ? 'Starting update' : phase === 'installing' ? 'Restarting' : undefined;
+        const detail = phase === 'confirmed' ? activationReasons.missing : activationReasons[phase];
+        if (word) return { ...base, ...open, status: 'active', word, detail };
+        return { ...base, ...open, status: 'blocked', word: phase === 'put-off' ? 'Update timed out' :
+          phase === 'missing' ? 'Activation unconfirmed' : phase === 'mismatch' ? 'Build mismatch' : 'Update stopped', detail };
+      }
+      // A branch is useful context, but a review has no outstanding merge.
+      const branch = !required.stage && evidence.outcome.where?.at === 'branch' && evidence.outcome.where.branch;
+      const word = branch ? 'Done' : report?.word ?? 'Done';
+      const detail = branch ? outcomeText({ ...evidence.outcome, where: undefined }) + ' · Branch ' + branch : outcomeText(evidence.outcome);
+      return { ...base, ...open, ...satisfied(required, evidence.outcome, { ...open, status: 'done', word,
+        detail: evidence.walkthroughPassed ? 'Walkthrough checks passed' : detail, settledAt: evidence.completedAt }, evidence.walkthroughPassed || report?.checkPassed, version) };
     }
     // The worker card can still show its preceding answer while the marked turn starts.
     if (!evidence && receipt.outcome === 'pending' && !receipt.superseded && session?.state === 'working' &&
@@ -416,7 +438,7 @@ function automatedStep(step: PlanStep, ctx: PlanContext, depth: number, owner?: 
     source?.worker ?? step.chat, Math.max(step.linkedAt ?? 0, receipt?.at ?? 0), depth, needs);
   // A reused chat can show a passing answer for a different assignment.
   // Keep live and failed states visible while the exact receipt is missing.
-  if (current.status === 'done' && (needs.verified || source) && key && ctx.workerAssignments && !receipt?.evidence) {
+  if (current.status === 'done' && (needs.verified || needs.stage === 'installed' || source) && key && ctx.workerAssignments && !receipt?.evidence) {
     return { ...base, chat, status: 'pending', word: 'Unconfirmed', detail: 'No completed turn recorded for this assignment' };
   }
   return { ...base, ...current };

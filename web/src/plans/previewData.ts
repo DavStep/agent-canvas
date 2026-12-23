@@ -32,7 +32,7 @@ export function previewContext(round: number): PlanContext {
         interruption: { kind: 'limit', reason: 'Usage limit reached', at: T(40), resetsAt: T(-60) } }),
       session({ id: 'w-mock', name: 'Full-app mockup', state: 'idle', stateSince: T(90), lastPromptAt: T(118), outcome: { kind: 'verified', declared: true, where: { at: 'main' } } }),
       session({ id: 'w-audit', name: 'Style audit', state: 'idle', stateSince: T(80), lastPromptAt: T(118), outcome: { kind: 'answer', declared: true } }),
-      // Its outcome stays Released: the install shows as this Mac running the version.
+      // Its outcome stays Released. Its own updater finishes after the reply.
       session({ id: 'w-release', name: 'Release', chatKind: 'infra', state: 'idle', stateSince: later ? T(0) : T(20), lastPromptAt: T(30),
         outcome: { kind: 'verified', declared: true, where: { at: 'released', version: 'v0.1.10' } } }),
       session({ id: 'w-cal', name: 'Calendar checks', chatKind: 'infra', stateSince: T(10), lastPromptAt: T(40), outcome: { kind: 'verified', declared: true } }),
@@ -40,6 +40,10 @@ export function previewContext(round: number): PlanContext {
         outcome: { kind: 'verified', declared: true, where: { at: 'released', version: 'v1.2.3' } } }),
     ],
     workerAssignments: [
+      { id: 'install', origin: 'orch-3', worker: 'w-release', at: T(30), outcome: 'finished',
+        evidence: { completedAt: T(20), outcome: { kind: 'verified', declared: true, where: { at: 'released', version: 'v0.1.10' } },
+          activation: { id: 'update', at: later ? T(0) : T(20), phase: later ? 'confirmed' : 'waiting',
+            target: { version: '0.1.10', build: 11, revision: 'b'.repeat(40), sha256: 'a'.repeat(64) } } } },
       { id: 'cal-check', origin: 'orch-4', worker: 'w-cal', title: 'Recheck the local revision for release.', at: T(40), outcome: 'finished',
         evidence: { completedAt: T(10), outcome: { kind: 'verified', declared: true } } },
       { id: 'run-cal', origin: 'orch-4', worker: 'w-publish', title: 'Publish the new version', at: T(9), outcome: 'finished',
@@ -70,7 +74,7 @@ export function previewPlans(_round: number): BoardPlan[] {
       { id: '2', title: 'Audit of what the first style pass changed', chat: 'w-audit', linkedAt: T(118) },
       { id: '3', title: 'Owner reviews in the installed app', set: 'skipped' },
       { id: '4', title: 'Roll out to cards, zones, rail, chat, settings', set: 'skipped' },
-      { id: '5', title: 'Release new version and install', chat: 'w-release', linkedAt: T(30) },
+      { id: '5', title: 'Release new version and install', chat: 'w-release', assignmentId: 'install', linkedAt: T(30) },
     ] },
     { owner: 'orch-4', title: 'Calendar sync', createdAt: T(45), updatedAt: T(40), steps: [
       { id: '1', title: 'Verify the combined changes', chat: 'w-cal', linkedAt: T(41), assignmentId: 'cal-check' },
