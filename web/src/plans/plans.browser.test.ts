@@ -103,7 +103,9 @@ it.skipIf(!testBrowserReady())('holds an install step to the install, and lets a
     // The release chat only released: the plan is not finished, the step says how far it got.
     expect(await page.locator(`${art} .orch-plan-count`).textContent()).toBe('4 of 5');
     expect(await page.locator(`${art} .plan-step.is-pending .plan-sr`).textContent()).toBe(': Released v0.1.10 · install pending');
-    expect(await page.locator('[data-col="chat"] .cs-plan:nth-child(3) .plan-step-word').last().textContent()).toBe('Released v0.1.10 · install pending');
+    const delivery = page.locator('[data-col="chat"] .cs-plan:nth-child(3) .plan-step-row').last();
+    expect(await delivery.locator('.plan-step-word').textContent()).toBe('Install pending');
+    expect(await delivery.getAttribute('aria-label')).toContain('Released v0.1.10 · install pending');
     // A plan finished five minutes ago is folded to one line on its card, and in its chat.
     expect((await page.locator(`${cal} .orch-plan.is-folded .plan-done`).textContent())?.replace(/\s+/g, ' ')).toBe('Calendar sync· done');
     if (SHOTS) {

@@ -74,24 +74,30 @@ button.plan-step-row:focus-visible { outline: 2px solid var(--ring); outline-off
 .plan-done-word { flex: none; margin-left: -5px; }
 .orch-plan.is-settled .orch-plan-count, .cs-plan.is-settled .cs-plan-count { color: var(--live); }
 
-/* The chat's review action is a sibling of the open-chat button. */
-.cs-plan .plan-step:has(.plan-review) { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding-block: 3px; }
-.cs-plan .plan-step:has(.plan-review) .plan-step-row { flex: 1 1 360px; min-width: 0; }
-.cs-plan .plan-step:has(.plan-review) .plan-step-title { white-space: normal; overflow-wrap: anywhere; }
-.plan-review { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-inline: 29px 5px; }
+/* Match the docked composer's gutters. Keep the action beside the open-chat
+   button in a stable column, including while the save is in flight. */
+.is-panel .cs-plan { width: calc(100% - 24px); }
+.plan-list.is-chat .plan-step:has(.plan-review) {
+  display: grid; grid-template-columns: minmax(0, 1fr) 104px; column-gap: 3px; padding-right: 4px;
+}
+.plan-list.is-chat .plan-step:has(.plan-review) .plan-step-row { grid-template-columns: 14px minmax(0, 1fr); }
+.plan-review { display: flex; align-items: center; justify-content: flex-end; gap: 3px; }
 .plan-review button {
-  cursor: pointer; padding: 5px 10px; min-height: 28px; font: 500 12px/16px var(--font-sans);
-  color: var(--foreground); background: var(--sel-fill); border: 1px solid var(--card-border); border-radius: 8px;
+  display: grid; place-items: center; cursor: pointer; padding: 0; height: 24px;
+  font: 500 11px/16px var(--font-sans); white-space: nowrap; border: 0; border-radius: 6px;
 }
-.plan-review button:hover { background: var(--row-hover); }
-.plan-review button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-.plan-review button:disabled { cursor: progress; opacity: .7; }
-.plan-review [role="alert"] { font: 12px/16px var(--font-sans); color: var(--interrupt-ink); }
-.worker-review {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; margin-block: 8px;
-  color: var(--foreground); border: 1px solid var(--card-border); border-radius: 10px; font: 12px/17px var(--font-sans);
+.plan-accept { width: 100%; color: var(--foreground); background: var(--shell-selection); }
+.plan-undo { width: 24px; color: var(--muted); background: transparent; }
+.plan-review button:hover { background: var(--accent); color: var(--foreground); }
+.plan-review button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.plan-review button[aria-disabled="true"] { cursor: progress; opacity: .7; }
+.plan-review-error { grid-column: 1 / -1; padding: 2px 0 4px 29px; font: 12px/16px var(--font-sans); color: var(--interrupt-ink); }
+.worker-review { margin-block: 8px; }
+.plan-list.is-chat .plan-step:focus-within { anchor-name: --focused-plan-step; }
+.plan-step-hint[popover] {
+  position: fixed; position-anchor: --focused-plan-step; inset: auto; margin: 0;
+  width: max-content; max-width: min(360px, anchor-size(width), 100vw - 16px);
+  left: anchor(left); bottom: calc(anchor(top) + 4px); position-try-fallbacks: flip-block;
+  padding: 6px 9px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--panel);
+  color: var(--foreground); font: 12px/17px var(--font-sans); overflow-wrap: anywhere; pointer-events: none;
 }
-.worker-review > div:first-child { flex: 1 1 240px; min-width: 0; }
-.worker-review p { margin: 0; overflow-wrap: anywhere; }
-.worker-review span { color: var(--muted); }
-.worker-review .plan-review { margin: 0; }

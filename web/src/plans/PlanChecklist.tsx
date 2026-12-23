@@ -4,7 +4,7 @@
 // status in words. A step a chat carries opens that chat. State is a glyph and a word, never a
 // stripe or a colour alone.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type MouseEvent } from 'react';
-import { ReviewButton } from './PlanReview.tsx';
+import { ReviewButton } from './ReviewButton.tsx';
 import { markPlanSeen, usePlanPhase, usePlanSeen } from './settle.ts';
 import { STATUS_WORD, type PlanView, type StepStatus, type StepView } from '../../../shared/plans.ts';
 
@@ -26,25 +26,51 @@ export function StepGlyph({ status }: { status: StepStatus }) {
   );
 }
 
+// Keep the full delivery state in the step, its tooltip and accessible name.
+function chatWord(step: StepView) {
+  if (step.checkedAt !== undefined) return 'Checked';
+  if (step.word.startsWith('Staged ')) return 'Staged';
+  if (step.word.startsWith('Branch ') && step.word.endsWith(' · not merged')) return 'Not merged';
+  const pending = step.word.match(/ · ((?:install|release|merge) pending)$/)?.[1];
+  return pending ? pending.charAt(0).toUpperCase() + pending.slice(1) : step.word;
+}
+
 export function PlanStepRow({ step, compact, onOpen, style, relationship, children }: { children?: ReactNode; step: StepView; compact: boolean; style?: CSSProperties; relationship?: string; onOpen?(id: string, trigger: HTMLButtonElement, keyboard: boolean): void }) {
   // The glyph pops once when the status changes after the step was first drawn (motion.css), never on arrival.
   const first = useRef(step.status);
   const changed = step.status !== first.current;
   const tip = [step.word, step.detail, relationship, step.chatKind === 'infra' ? 'Infrastructure chat' : null].filter(Boolean).join(' · ');
+  const review = !compact && step.review;
+  const hint = useRef<HTMLSpanElement>(null);
+  const hideHint = () => hint.current?.hidePopover();
   const inner = children ?? <>
     <span className={`plan-glyph-box${changed ? ' is-changed' : ''}`} key={step.status}><StepGlyph status={step.status} /></span>
     <span className="plan-step-title">{step.title}</span>
-    <span className={compact ? 'plan-sr' : 'plan-step-word'}>{compact ? `: ${step.word}` : step.word}</span>
+    {compact || review
+      ? <span className="plan-sr">: {step.word}</span>
+      : <span className="plan-step-word">{chatWord(step)}</span>}
   </>;
   return (
-    <li style={style} data-step-id={step.id} data-chat-kind={step.chatKind} className={`plan-step is-${step.status}`} title={`${step.title}\n${tip}`}>
+    <li style={style} data-step-id={step.id} data-chat-kind={step.chatKind} className={`plan-step is-${step.status}`} title={`${step.title}\n${tip}`}
+      onFocus={e => {
+        if (e.target.matches(':focus-visible')) hint.current?.showPopover();
+      }}
+      onBlur={hideHint} onClickCapture={hideHint} onKeyDown={e => {
+        if (e.key === 'Escape' && hint.current?.matches(':popover-open')) {
+          e.stopPropagation();
+          hideHint();
+        }
+      }}>
       {step.chat && onOpen ? (
         <button type="button" className="plan-step-row" aria-label={`${step.title}: ${tip}. Open its chat`}
           onClick={(e: MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); onOpen(step.chat!, e.currentTarget, e.detail === 0); }}>
           {inner}
         </button>
       ) : <div className="plan-step-row">{inner}{relationship && <span className="plan-sr">{relationship}</span>}</div>}
-      {!compact && step.review && <ReviewButton key={step.review.result} action={step.review} title={step.title} />}
+      {review && <ReviewButton key={review.result} action={review} title={step.title} />}
+      {!compact && <span ref={hint} popover="manual" className="plan-step-hint" aria-hidden="true">
+        {step.title}<br />{tip}
+      </span>}
     </li>
   );
 }
@@ -115,7 +141,7 @@ export function ChatPlan({ plan, onOpen }: { plan: PlanView; onOpen?: PlanCheckl
     <section className={`cs-plan is-${plan.status}${plan.settledAt !== undefined ? ' is-settled' : ''}`} aria-label="Plan">
       <button type="button" className="cs-plan-head" aria-expanded={open} onClick={() => setChoice({ at: plan.settledAt, open: !open })}>
         <StepGlyph status={plan.status} />
-        <span className="cs-plan-title">{plan.title}</span>
+        <span className="cs-plan-title" title={plan.title}>{plan.title}</span>
         <span className="cs-plan-count" title={status}>{planCount(plan)}</span>
         <svg className="cs-plan-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>
       </button>
