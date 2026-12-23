@@ -9,7 +9,7 @@ import { TEST_BROWSER_DIR, testBrowserReady } from '../../../server/browser/test
 // The lower zones come first in the document, so the upper ones are drawn after them.
 const fixture = `
 import { createRoot } from 'react-dom/client';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Canvas, zonesWithCards } from './components/Canvas.tsx';
 import { ZonePicker } from './components/ZonePicker.tsx';
 import { ZoneFocus, useZoneFocus } from './canvas/zoneFocus.ts';
@@ -28,9 +28,11 @@ const cards = zones.flatMap((z, i) => Array.from({ length: 2 }, (_, j) => sessio
 const groups = zonesWithCards(cards, layout), activity = zoneActivity(cards, layout), noop = async () => {};
 function Fixture() {
   const scope = useZoneFocus(groups, true, noop, activity), ws = useRef(null), view = usePanZoom(ws);
+  const [request, ask] = useState(null);
   window.view = view;
+  window.fit = () => ask({ kind: 'fit' });
   return <ZoneFocus.Provider value={scope}><main className="workspace" ref={ws} style={{ position: 'fixed', inset: 0 }}>
-    <Canvas groups={groups} sessions={cards} layout={layout} runs={[]} view={view} now={5000} selectedId={null} onSelect={noop} request={null} onRequestDone={noop} onLayoutOp={noop} />
+    <Canvas groups={groups} sessions={cards} layout={layout} runs={[]} view={view} now={5000} selectedId={null} onSelect={noop} request={request} onRequestDone={() => ask(null)} onLayoutOp={noop} />
   </main><div style={{ position: 'fixed', right: 330, top: 0 }}><ZonePicker sessions={cards} /></div></ZoneFocus.Provider>;
 }
 createRoot(document.querySelector('.app')).render(<Fixture />);
@@ -71,6 +73,17 @@ it.skipIf(!testBrowserReady())('keeps each working tab readable and uncovered at
         expect(tab).toMatchObject({ onTop: true, covers: false });
       }
     }
+    // Fit leaves the highest tab below the top bar (its pills end 42px down) at each size of the tab.
+    for (const height of [1400, 1000, 760, 500]) {
+      await page.setViewportSize({ width: 1200, height });
+      const top = await page.evaluate(async () => {
+        (window as unknown as { fit(): void }).fit();
+        await new Promise(r => setTimeout(r, 120));
+        return Math.min(...[...document.querySelectorAll('.zone-working')].map(el => el.getBoundingClientRect().top));
+      });
+      expect(top, `window ${height}px high`).toBeGreaterThanOrEqual(42);
+    }
+    await page.setViewportSize({ width: 1200, height: 1400 });
     await page.locator('button.board-zone-picker').click();
     const rows = page.locator('.dropdown-menu:popover-open .dropdown-option');
     expect(await rows.evaluateAll(all => all.map(row => row.getAttribute('aria-label')))).toEqual(['All zones, 5 working, 6 sessions',

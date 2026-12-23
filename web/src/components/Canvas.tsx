@@ -128,6 +128,10 @@ export function slotAt(zone: HTMLElement, x: number, y: number, dragged: string)
   return { col, before };
 }
 
+/** Board units kept free above a working zone when the board is fitted, so its tab (app.css, `.zone-working`)
+    clears the top bar at every step of its size. */
+const TAB_ROOM = 36;
+
 /** Zones to draw, each with its cards in the given order. Folder zones without sessions are hidden,
     and so are removed ones until one of their sessions comes back. A folder zone that knows its
     folder on disk (`path`: the canvas agent made it) is drawn empty, as a custom zone is, so it is
@@ -380,6 +384,8 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
     return () => clearTimeout(timer);
   }, [saveKey, scopeId]);
 
+  const withTabs = (all: ZoneRect[]) => all.map(r => scope?.activity.workingByZone.has(r.id) ? { ...r, y: r.y - TAB_ROOM, height: r.height + TAB_ROOM } : r);
+
   // With no remembered view the page frames the board itself (at most 100%) until the owner moves it.
   const rectsKey = JSON.stringify(rects);
   // A chat docked beside the board narrows it for a while. A board framed at its full width keeps
@@ -415,7 +421,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
       view.glideTo(overviewCamera.current);
     } else {
       if (rects.length !== groups.length) return;
-      view.fit(rects);
+      view.fit(withTabs(rects));
     }
     framedScope.current = scopeId;
   }, [scopeId, rectsKey]);
@@ -467,7 +473,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
     if (request.kind === 'fit') {
       const tile = board.current?.parentElement?.querySelector<HTMLElement>('.pv-canvas');
       const zone = scopeId && zoneEls.els.get(scopeId);
-      const areas = zone ? rects.map(r => focusedBounds(zone, r)) : rects;
+      const areas = zone ? rects.map(r => focusedBounds(zone, r)) : withTabs(rects);
       const withTile = tile ? [...areas, { x: Number(tile.dataset.boardX), y: Number(tile.dataset.boardY), width: tile.offsetWidth, height: tile.offsetHeight }] : areas;
       const bounds = board.current ? [...withTile, ...freeItemRects(board.current, view.transform.k)] : withTile;
       if (bounds.length > 0) view.fit(bounds, focus ? 1 : undefined);
@@ -493,7 +499,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
       } else if (request.mode === 'tidy') return;
       if (!rects.length) return;
       const to = new Map(moves.map((m) => [m.id, m.to]));
-      view.fit(rects.map((r) => ({ ...r, ...to.get(r.id) })));
+      view.fit(withTabs(rects.map((r) => ({ ...r, ...to.get(r.id) }))));
       return;
     }
     if (request.kind === 'item') {
