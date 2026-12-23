@@ -35,6 +35,7 @@ describe('agentExtras', () => {
     expect(built).toHaveLength(1);
     expect(built[0]).toMatchObject({ name: 'canvas' });
     expect(built[0]!.tools.map((t) => t.name)).toEqual([
+      'worker_profiles', 'resolve_routing_status',
       'discover_projects', 'ask_project', 'request_project_work', 'project_request_status', 'cancel_project_request',
       'project_status', 'set_project_icon', 'chat_flags', 'set_chat_flags',
       'canvas_overview', 'read_session', 'find_folders', 'create_zone', 'add_folder_zone', 'rename_zone', 'hide_zone', 'show_zone',

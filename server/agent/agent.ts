@@ -4,7 +4,7 @@ import path from 'node:path';
 import { realMcp, type McpLike, type Options } from '../engines/claude/sdk.ts';
 import type { ProjectProfile } from './project.ts';
 import { agentPrompt } from './prompt.ts';
-import { CANVAS_TOOLS, toolId, SERVER_NAME, withCanvasThread, type CanvasApi, type CanvasTool } from './tools.ts';
+import { CANVAS_TOOLS, outsideStatusTurn, toolId, SERVER_NAME, withCanvasThread, type CanvasApi, type CanvasTool } from './tools.ts';
 import { STAGE_TOOLS } from '../voice/stageTools.ts';
 import { gatedTools, type VoiceGate } from '../voice/voiceTools.ts';
 import { UI_TOOLS, withToolEvents } from '../agui/uiTools.ts';
@@ -27,7 +27,7 @@ export interface AgentOptions {
 /** The canvas agent's tools: the canvas, the voice call's stage and the AG-UI tools. On a voice
     call, the tools that change things wait for the owner's spoken yes. */
 export function canvasAgentTools(opts: Pick<AgentOptions, 'voiceGate' | 'toolRan'>): CanvasTool[] {
-  return gatedTools(withToolEvents([...CANVAS_TOOLS, ...STAGE_TOOLS, ...UI_TOOLS], opts.toolRan), opts.voiceGate);
+  return outsideStatusTurn(gatedTools(withToolEvents([...CANVAS_TOOLS, ...STAGE_TOOLS, ...UI_TOOLS], opts.toolRan), opts.voiceGate));
 }
 
 /** The canvas agent as a coordinator, for a named subscription profile's adapter (ACP): its

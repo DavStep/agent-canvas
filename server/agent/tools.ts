@@ -120,6 +120,17 @@ export interface CanvasTool {
   handler(api: CanvasApi, args: Record<string, unknown>): Promise<ToolResult>;
 }
 
+// Global tools share a thread across ordinary owner turns and one-shot route
+// checks. Apply this outside voice and UI wrappers, before any side effects.
+export function outsideStatusTurn(tools: CanvasTool[]): CanvasTool[] {
+  return tools.map(tool => ({ ...tool, async handler(api, args) {
+    const thread = api.canvasThread?.();
+    if (thread && api.background?.relay?.statusOnly(thread) && tool.name !== 'resolve_routing_status')
+      return { isError: true, text: 'Status checks cannot start another route or use other Canvas tools.' };
+    return tool.handler(api, args);
+  } }));
+}
+
 export const SERVER_NAME = 'canvas';
 /** A tool's name as Claude Code knows it. */
 export const toolId = (name: string): string => `mcp__${SERVER_NAME}__${name}`;

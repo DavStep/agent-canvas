@@ -50,6 +50,7 @@ import { backendChoices, connectionBlock, type ProfileBackend } from '../server/
 import { SessionsFile } from '../server/sessionsFile.ts';
 import { SettingsFile } from '../server/settingsFile.ts';
 import { activeRules } from '../shared/communicationRules.ts';
+import { workerProfiles } from './workerProfiles.ts';
 import { modelOptions, withSavedEffort } from './modelOptions.ts';
 import { modelLabel } from '../shared/modelLabel.ts';
 import { chooseProfile, profileId } from '../shared/modelPolicy.ts';
@@ -523,6 +524,7 @@ type WorkerState = import('../shared/chat.ts').ChatState;
 function taskChanged(id: string, update: TaskUpdate, state?: WorkerState, interrupted = false): void {
   if (demo === null && update.op === 'meta' && update.patch.turn) queueMicrotask(() => running?.engineChanged?.());
   if (state && update.op === 'upsert') {
+    if (update.item.kind === 'user' && !update.item.queued) relay?.statusTurn(id, update.item.text);
     const noteId = dispatchedNote(update.item, state);
     if (noteId) recordNoteDispatch?.(id, noteId, update.item.at);
   }
@@ -962,7 +964,16 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     folders: projectFolders, saved: id => sessions.settings(id), acp: all.acp, chats, commands,
     publish: view => win?.webContents.send(CHANNELS.onAccessRequest + ':' + view.origin, view),
   });
+  const profiles = workerProfiles({
+    permissions: () => settings.get().modelPermissions,
+    agents: () => settings.get().acpAgents,
+    banner: provider => all[provider].banner,
+    verify: req => verifyStartLogin(req, all, accountProfiles),
+    options: optionsFor,
+  });
   canvasApi.background = {
+    profiles: demo === null ? profiles.list : undefined,
+    mainCanvas: () => sessions.globeChat(backendKey(canvasBackend())) ?? undefined,
     snapshot: canvasApi.snapshot, applyLayout: canvasApi.applyLayout, coordinator: isCoordinator,
     folders: folder => demo !== null ? Promise.resolve([path.resolve(folder)]) : projectFolders(folder),
     activeProject(id, folder) {
@@ -1002,16 +1013,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     sessions: () => withEffort(source.snapshot().sessions),
     folders: folder => demo !== null ? Promise.resolve([path.resolve(folder)]) : projectFolders(folder),
     isOrchestrator: id => !!sessions.role(id),
-    options: async (p, agent) => {
-      if (p === 'acp') {
-        const options = await optionsFor(p, agent);
-        const config = settings.get().acpAgents.find(a => a.id === agent);
-        return config && !showsInNewSession(config)
-          ? { ...options, unavailable: 'This profile is hidden from worker starts in Settings → ACP agents.' } : options;
-      }
-      const [options, unavailable] = await Promise.all([optionsFor(p), workerReason(p)]);
-      return unavailable ? { ...options, unavailable } : options;
-    },
+    options: demo === null ? profiles.options : optionsFor,
     validateWorkerProfile: async req => {
       const pairs = req.provider === 'acp' ? pairsFor(req.agent) : req.provider;
       if (policyOn && pairs) await resolved(pairs, req.model, req.effort, req.agent);
@@ -1352,7 +1354,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const extra = new Map<string, SessionView>();
       for (const r of store.runs()) {
         const target = r.target;
-        if (!r.composer || target.kind !== 'session' || cards.some(c => c.id === target.id)) continue;
+        if ((!r.composer && !isProjectRequest(r)) || target.kind !== 'session' || cards.some(c => c.id === target.id)) continue;
         const view = messageCard(target.id);
         if (view) extra.set(view.id, view);
       }
@@ -2343,6 +2345,7 @@ async function start(): Promise<void> {
   relay = background.relay = await ProjectRelay.open(demo === null ? path.join(dataHome, 'project-requests.json') : null, {
     store,
     ...relayDirectory(background, () => source.snapshot(), sessions),
+    profiles: background.profiles, mainCanvas: background.mainCanvas,
     operation: id => {
       const op = operations?.request(id);
       return op && JSON.stringify([op.id, op.via]);

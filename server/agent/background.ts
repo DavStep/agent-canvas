@@ -9,7 +9,7 @@ import type { Snapshot, ZoneLayout } from '../../shared/types.ts';
 import type { CanvasApi, CanvasTool, ToolResult } from './tools.ts';
 
 type Scope = { kind: 'canvas'; id?: string } | { kind: 'project'; folder: string; id?: string } | { kind: 'worker'; folder: string; id: string };
-export interface BackgroundHost extends Pick<CanvasApi, 'snapshot' | 'applyLayout'> {
+export interface BackgroundHost extends Pick<RelayHost, 'profiles' | 'mainCanvas'>, Pick<CanvasApi, 'snapshot' | 'applyLayout'> {
   relay?: ProjectRelay;
   folders(folder: string): Promise<string[]>;
   activeProject(id: string, folder: string): boolean;

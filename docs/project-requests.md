@@ -6,6 +6,7 @@ A worker can ask a question or request one task in another project. The answer a
 
 | Need | Tool and example arguments | Extra provider turns in the fixture |
 | --- | --- | --- |
+| Check local worker logins and enabled choices | `worker_profiles({family:"claude"})` | 0 |
 | Find tracked asset names | `find_project_assets({project:"Other Garden", query:"garden"})` | 0 |
 | Resolve an uncertain name | `discover_projects({query:"garden"})` | 0 |
 | Ask for information | `ask_project({project:"Other Garden", question:"Which version?"})` | 1 target orchestrator |
@@ -14,6 +15,16 @@ A worker can ask a question or request one task in another project. The answer a
 The [isolated tests](../server/agent/projectRelay.test.ts) count dispatches after the initiating turn. They call the worker and coordinator MCP sockets, the real queue and the worker result service with scripted provider responses. Counts exclude inference inside a provider turn, retries by providers and any work the owner later initiates.
 
 Use the exact folder name or the visible name of a folder zone bound to that checkout. Names ignore case, spaces, middle dots, underscores and hyphens. With approval, discovery searches both and returns up to twelve folder names. An ambiguous match cannot dispatch. Canvas checks uniqueness again after approval. Keep tasks and replies within 750 plain-text characters. [Tracked asset search](harness.md#looking-up-assets-in-another-project) remains available independently of the conversation registry.
+
+## Local worker choices
+
+Use `worker_profiles` in a worker, project coordinator or the current main Canvas chat. Omit `family` to include both Claude and Codex. It checks native logins and visible named login adapters using each login’s own runtime models and enabled thinking levels. A signed-out login, an unverifiable login and an empty set of enabled pairs have separate explanations. The older `default / default` error meant no eligible pair was found. It did not establish authentication status. Use the exact returned provider ID with `worker_options` in a project coordinator. Never silently switch logins. This lookup starts no conversation and sends no message to another project.
+
+## One routing check
+
+The normal outcome returns automatically. Only when routing remains unresolved can the original worker or project coordinator use `request_routing_status({id})` once for its pending, approved receipt. A provider block before dispatch creates no receipt. Stop after a block, refusal or expiry. A check cannot authorize, repeat, change or forward a request.
+
+The queue waits for the selected main Canvas conversation to be idle. One additional turn receives a fresh check ID and fixed instructions, without the original ID, project names, question, attachments or output. Only that bound turn can use `resolve_routing_status({id})`. Canvas reads the journal and posts a keyed status note to the original chat, including while busy. The agent cannot supply the answer. A terminal outcome supersedes an outstanding check. A queued check survives relaunch. An uncertain send ends with a blocked reason and never launches again. No polling is needed.
 
 ## Route and permissions
 

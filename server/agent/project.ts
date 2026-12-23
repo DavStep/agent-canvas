@@ -95,7 +95,7 @@ const summaryArg = z.string().trim().max(400).optional()
   .describe('1–3 lines the owner reads first in the worker chat: what is wrong or wanted, and what done means. Leave it out only when the prompt already opens with "Summary:".');
 const done = (text: string) => ({ text, isError: false });
 /** A worker's provider: claude, codex, or an ACP agent from Settings as acp:<id>. */
-const providerArg = z.string().describe('claude, codex, or an ACP agent as acp:<id> (canvas_overview lists the installed ones)');
+const providerArg = z.string().describe('claude, codex, or an ACP agent as acp:<id> (worker_profiles lists verified worker logins)');
 function workerProvider(name: string): { provider: SessionProvider; agent?: string } {
   const p = parseProviderName(name);
   if (p === null) throw new Error(`${name} is no provider: use claude, codex or acp:<id>.`);
@@ -222,7 +222,7 @@ ${ARTIFACTS_BRIEF}`,
           }));
           return done(JSON.stringify([...listed, ...planned]));
         } }),
-      define({ name: 'worker_options', description: 'Available worker models, thinking levels and permissions for a provider.', shape: { provider: providerArg }, safe: true, readOnly: true,
+      define({ name: 'worker_options', description: 'Use worker_profiles for local login and model discovery. Inspect options for this exact worker provider. An unavailable login is not a reason to switch accounts.', shape: { provider: providerArg }, safe: true, readOnly: true,
         handler: async (_, {provider}) => {
           const p = workerProvider(provider);
           return done(JSON.stringify(await actions.options(p.provider, p.agent)));

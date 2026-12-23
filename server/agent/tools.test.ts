@@ -59,6 +59,8 @@ const call = (api: CanvasApi, name: string, args: Record<string, unknown> = {}) 
 describe('the canvas tools: which ask', () => {
   it('reads and reversible layout changes run without asking; delete_zone and start_task ask', () => {
     expect(SAFE_TOOL_IDS).toEqual([
+      // Read-only catalog and a single bound journal response with no user-supplied text.
+      'mcp__canvas__worker_profiles', 'mcp__canvas__resolve_routing_status',
       'mcp__canvas__discover_projects', 'mcp__canvas__ask_project', 'mcp__canvas__request_project_work', 'mcp__canvas__project_request_status', 'mcp__canvas__cancel_project_request',
       'mcp__canvas__project_status', 'mcp__canvas__set_project_icon', 'mcp__canvas__chat_flags', 'mcp__canvas__set_chat_flags',
       'mcp__canvas__canvas_overview', 'mcp__canvas__read_session', 'mcp__canvas__find_folders', 'mcp__canvas__create_zone',
@@ -75,7 +77,7 @@ describe('the canvas tools: which ask', () => {
     expect(ASKING_TOOLS).toEqual(['delete_zone', 'start_task', 'remove_image', 'link_sessions', 'stop_session', 'send_to_session', 'dismiss_open_thread', 'delete_note',
       // Making or changing a schedule goes through the same consent gate as start_task.
       'schedule_message', 'update_schedule', 'cancel_schedule']);
-    expect(CANVAS_TOOLS.filter((t) => t.readOnly).map((t) => t.name)).toEqual(['discover_projects', 'project_request_status', 'project_status', 'chat_flags', 'canvas_overview', 'read_session', 'find_folders', 'get_usage_summary', 'list_open_threads', 'list_notes', 'search_knowledge', 'list_schedules', 'list_workflows', 'list_workflow_runs']);
+    expect(CANVAS_TOOLS.filter((t) => t.readOnly).map((t) => t.name)).toEqual(['worker_profiles', 'discover_projects', 'project_request_status', 'project_status', 'chat_flags', 'canvas_overview', 'read_session', 'find_folders', 'get_usage_summary', 'list_open_threads', 'list_notes', 'search_knowledge', 'list_schedules', 'list_workflows', 'list_workflow_runs']);
   });
 
   it('every tool has a description and names unique on the server', () => {

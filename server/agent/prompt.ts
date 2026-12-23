@@ -62,5 +62,5 @@ A message that starts with 🎙 was spoken on a voice call and your reply is rea
 
 /** The text appended to the claude_code system prompt for the agent's session. */
 export function agentPrompt(): string {
-  return BASE + '\n' + relayInstructions;
+  return BASE + '\n' + relayInstructions + '\nFor an assigned routing status check call resolve_routing_status with only the supplied check ID. End the turn. Never start work, request approval or relay another message for a check.';
 }

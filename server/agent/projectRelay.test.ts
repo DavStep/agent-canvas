@@ -23,6 +23,11 @@ import { canvasAgentProfile } from './agent.ts';
 import { codexItem } from '../engines/codex/map.ts';
 import { CodexEngine } from '../engines/codex/engine.ts';
 import { FakeAppServer, THREAD_ID, TURN_ID } from '../engines/codex/fakeAppServer.ts';
+import { SIGNED_OUT_BANNER } from '../../shared/banners.ts';
+import { verifyStartLogin } from '../../electron/accounts.ts';
+import { workerProfiles } from '../../electron/workerProfiles.ts';
+import { modelOptions } from '../../electron/modelOptions.ts';
+import { SettingsFile } from '../settingsFile.ts';
 import { callCanvasTool } from './codex.ts';
 
 const clean: (() => unknown)[] = [];
@@ -568,7 +573,7 @@ it('keeps an exact legacy retry out of ordinary worker creation while its delega
 
 // Production Codex profile and generated socket. Only RPC, owner decisions and
 // project data are fixtures. The old thread has no dynamic project tools.
-async function coordinator(f: Awaited<ReturnType<typeof fixture>>, configured: 'on-request' | 'never', enforced = configured) {
+async function coordinator(f: Awaited<ReturnType<typeof fixture>>, configured: 'on-request' | 'never', enforced = configured, options: ProjectActions['options'] = vi.fn()) {
   const fake = new FakeAppServer();
   fake.thread.cwd = f.a;
   fake.config = { sandbox_mode: 'danger-full-access', approval_policy: configured };
@@ -583,7 +588,7 @@ async function coordinator(f: Awaited<ReturnType<typeof fixture>>, configured: '
   const profile = projectProfile({ folder: f.a, id: card, connection: 'codex-login' }, {
     relay: () => f.api.background!.relay, findAssets: projectAssetSearch(() => [f.a, f.b], f.approve),
     sessions: () => [], folders: async () => [f.a], isOrchestrator: () => false,
-    create: vi.fn(), options: vi.fn(), send: vi.fn(), rename: vi.fn(), attachments: vi.fn(),
+    create: vi.fn(), options, send: vi.fn(), rename: vi.fn(), attachments: vi.fn(),
   });
   const engine = new CodexEngine({
     codexPath: '/fake/codex', spawn: fake.spawn, home: f.a,
@@ -830,5 +835,341 @@ it('withdraws the launch when the initiating operation changes during the scope 
   f.host.operation = () => operation;
   f.approve.mockImplementationOnce(async () => { operation = 'next'; return 'allow'; });
   await expect(f.worker('request_project_work', work)).rejects.toThrow('Route changed');
+  expect(f.store.runs()).toHaveLength(0);
+});
+
+function mainClient(f: Awaited<ReturnType<typeof fixture>>, card = 'acp:global') {
+  const profile = canvasAgentProfile({}, 'claude-login');
+  profile.bind!(card);
+  return client(canvasToolsStdio(profile.tools, f.api));
+}
+
+function checkScheduler(f: Awaited<ReturnType<typeof fixture>>, relay = f.relay, store = f.store) {
+  const events: string[] = [];
+  const main = session({ id: 'acp:global', provider: 'acp', cwd: '/fixture/main', state: 'working' });
+  const target = session({ id: f.target, cwd: f.b, state: 'working' });
+  const scheduler = new RunScheduler({ store, sessions: () => [main, target], launch: run =>
+    relay.launch(run, async (id, text, guard) => {
+      expect(id).toBe(main.id);
+      guard('idle');
+      relay.statusTurn(id, text);
+      events.push(text);
+    }) });
+  clean.push(() => scheduler.stop());
+  return { events, scheduler, ready: async () => {
+    main.state = 'idle';
+    scheduler.tick();
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    await store.flush();
+    return submissionKey(events[0]!)!;
+  } };
+}
+
+it('checks one pending route via the bound main MCP role without exporting content or dispatching again', async () => {
+  const f = await fixture();
+  await f.scheduler.stop();
+  f.host.mainCanvas = () => 'acp:global';
+  f.sessions[0]!.state = 'working';
+  const main = mainClient(f);
+  const wrong = mainClient(f, 'codex:other');
+  expect(await main('list')).toContain('resolve_routing_status');
+  expect(await main('list')).not.toContain('request_routing_status');
+  expect(await f.worker('list')).not.toContain('resolve_routing_status');
+  const { id } = await f.worker('ask_project', ask);
+  const request = () => f.worker('request_routing_status', { id });
+  await expect(f.recipient('request_routing_status', { id })).rejects.toThrow('Unknown request');
+  await expect(f.worker('request_routing_status', { id, text: 'Private message' })).rejects.toThrow();
+  const s = checkScheduler(f);
+  await Promise.all([request(), request(), request()]);
+  expect(f.store.runs()).toHaveLength(2);
+  expect(s.events).toEqual([]);
+  const token = await s.ready();
+  expect(token).not.toBe(id);
+  for (const value of [f.a, f.b, ask.question, ask.project, id, f.origin, f.target])
+    expect(s.events[0]).not.toContain(value);
+  await expect(wrong('resolve_routing_status', { id: token })).rejects.toThrow();
+  await expect(main('resolve_routing_status', { id: token, text: 'Untrusted reply' })).rejects.toThrow();
+  await expect(main('ask_project', ask)).rejects.toThrow('cannot start');
+  const resolve = () => main('resolve_routing_status', { id: token });
+  const both = await Promise.allSettled([resolve(), resolve()]);
+  expect(both.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+  expect(await request()).toEqual({ id, status: 'answered' });
+  expect(f.post).toHaveBeenCalledOnce();
+  expect(f.notes.of(f.origin)[0]?.text).toContain(id);
+  expect(f.notes.of(f.origin)[0]?.text).toContain('queued');
+  expect(f.notes.of(f.target)).toEqual([]);
+  expect(f.sessions[0]!.state).toBe('working');
+  expect(f.calls).toEqual([]);
+  expect(f.create).not.toHaveBeenCalled();
+  expect(f.approve).toHaveBeenCalledOnce();
+  expect(s.events).toHaveLength(1);
+});
+
+it('recovers queued status checks once and never repeats an uncertain send after restart', async () => {
+  const f = await fixture();
+  await f.scheduler.stop();
+  f.host.mainCanvas = () => 'acp:global';
+  const { id } = await f.worker('ask_project', ask);
+  const check = () => f.worker('request_routing_status', { id });
+  await check();
+  await f.relay.close();
+  const restart = async () => {
+    const store = await RunStore.load(f.runs);
+    const relay = await ProjectRelay.open(f.journal, { ...f.host, store });
+    clean.push(() => relay.close());
+    f.api.background!.relay = relay;
+    return { relay, store };
+  };
+  const { relay, store } = await restart();
+  await check();
+  const s = checkScheduler(f, relay, store);
+  const token = await s.ready();
+  await s.scheduler.stop();
+  await relay.close();
+  const next = await restart();
+  await expect(mainClient(f)('resolve_routing_status', { id: token })).rejects.toThrow();
+  expect(await check()).toMatchObject({ status: 'blocked' });
+  expect(f.notes.of(f.origin)[0]?.text).toMatch(/could not confirm/);
+  await next.relay.close();
+  await restart();
+  expect(f.post).toHaveBeenCalledOnce();
+  expect(s.events).toHaveLength(1);
+  expect(f.calls).toEqual([]);
+});
+
+it.each(['cancel', 'expire', 'source', 'main', 'refusal'] as const)('never shares a stale status after %s', async scenario => {
+  const f = await fixture();
+  await f.scheduler.stop();
+  f.host.mainCanvas = () => 'acp:global';
+  const { id } = await f.worker('ask_project', ask);
+  const check = () => f.worker('request_routing_status', { id });
+  if (scenario === 'refusal') {
+    await f.relay.launch(f.store.runs()[0]!, f.send);
+    await f.recipient('reply_to_project', { id, outcome: 'refused' });
+    await expect(check()).rejects.toThrow();
+    expect(f.store.runs().some(r => r.prompt.startsWith('Routing status'))).toBe(false);
+    return;
+  }
+  await check();
+  const s = checkScheduler(f);
+  const token = await s.ready();
+  if (scenario === 'cancel') await f.worker('cancel_project_request', { id });
+  if (scenario === 'main') f.host.mainCanvas = () => 'codex:other';
+  if (scenario === 'source') f.sessions.shift();
+  const clock = scenario === 'expire' ? vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 601000) : null;
+  try {
+    await expect(mainClient(f)('resolve_routing_status', { id: token })).rejects.toThrow();
+    await expect(check()).rejects.toThrow();
+    expect(f.notes.of(f.origin).filter(n => n.text.startsWith('Routing status'))).toEqual([]);
+  } finally { clock?.mockRestore(); }
+});
+
+it('does not escalate a declined request or a provider block with no receipt', async () => {
+  const f = await fixture('codex');
+  f.host.mainCanvas = () => 'acp:global';
+  const c = await coordinator(f, 'never', 'never');
+  const { call, elicit } = await c.open();
+  elicit(877);
+  await vi.waitFor(() => expect(c.fake.replyTo(877)?.result.action).toBe('decline'));
+  await expect(call('request_routing_status', { id: crypto.randomUUID() })).rejects.toThrow('Unknown request');
+  f.approve.mockResolvedValueOnce('deny');
+  expect(await f.worker('ask_project', ask)).toMatchObject({ status: 'denied' });
+  expect(f.store.runs()).toHaveLength(0);
+  expect(f.post).not.toHaveBeenCalled();
+});
+
+it('discovers exact local pairs through worker, resumed project and global MCP without a project message', async () => {
+  const f = await fixture('codex');
+  const settings = await SettingsFile.load(null);
+  const model = 'claude-opus-5-6';
+  const agent = process.env.CANVAS_FIXTURE_LOGIN ?? 'claude-fixture';
+  const named = { id: agent, name: 'Sensitive account label', command: 'claude-agent-acp', args: [], icon: 'claude' as const,
+    env: { CLAUDE_CONFIG_DIR: f.a }, showInNewSession: true };
+  const hidden = { ...named, id: 'private', showInNewSession: false };
+  const custom = { ...named, id: 'other', args: ['--custom'] };
+  await settings.update({ acpAgents: [named, hidden, custom], modelPermissions: { claude: [model + '|high', model + '|medium'] } });
+  const raw = (id: string) => ({ models: [{ id, label: 'Sensitive label', isDefault: true, efforts: ['low', 'medium', 'high'] }],
+    model: id, effort: 'low', modes: [], mode: '' });
+  const native = vi.fn(async () => raw('disabled-model'));
+  const acp = vi.fn(async (name?: string) => {
+    expect(name).toBe(agent);
+    return raw(model);
+  });
+  const models = modelOptions({ claude: { options: native }, codex: { options: native }, acp: { options: acp } }, settings, true);
+  await expect(models.optionsFor('claude')).rejects.toThrow('default / default');
+  native.mockClear();
+  let signedIn = false;
+  const account = (email: string, signedIn: boolean) => ({
+    provider: 'claude' as const, email, signedIn, plan: null, windows: [], note: 'secret',
+  });
+  const agents = () => settings.get().acpAgents;
+  let switched = false;
+  let banner: string | null = null;
+  const local = workerProfiles({
+    agents, permissions: () => settings.get().modelPermissions, options: models.optionsFor,
+    banner: p => p === 'claude' ? banner : null,
+    verify: req => verifyStartLogin(req, {
+      claude: { account: async () => account('secret-default', signedIn) },
+      codex: { account: async () => { throw new Error('Wrong family'); } },
+    }, {
+      agents, read: async (family, directory) => {
+        expect([family, directory]).toEqual(['claude', f.a]);
+        return account(switched ? 'secret-other' : 'secret-named', true);
+      },
+    }),
+  });
+  f.host.profiles = local.list;
+  f.host.mainCanvas = () => 'acp:global';
+  const c = await coordinator(f, 'never', 'never', local.options);
+  const { call } = await c.open();
+  const exact = (provider: string) => c.profile.tools.find(t => t.name === 'worker_options')!.handler(f.api, { provider });
+  expect(JSON.parse((await exact('claude')).text)).toMatchObject({ models: [], unavailable: expect.stringContaining('Signed out') });
+  banner = SIGNED_OUT_BANNER;
+  const args = { family: 'claude' };
+  for (const query of [f.worker, call, mainClient(f)]) {
+    expect(await query('list')).toContain('worker_profiles');
+    const result = await query('worker_profiles', args);
+    expect(result).toEqual([
+      { family: 'claude', provider: 'claude', pairs: [], unavailable: expect.stringContaining('Signed out') },
+      { family: 'claude', provider: 'acp:' + agent, pairs: [{ model, effort: 'high' }, { model, effort: 'medium' }] },
+    ]);
+  }
+  expect(native).not.toHaveBeenCalled();
+  expect(acp).toHaveBeenCalledTimes(3);
+  expect(JSON.parse((await exact('acp:' + agent)).text)).toMatchObject({ model, models: [{ id: model, efforts: ['high', 'medium'] }] });
+  acp.mockImplementationOnce(async () => { switched = true; return raw(model); });
+  expect((await f.worker('worker_profiles', args))[1]).toMatchObject({ pairs: [], unavailable: expect.any(String) });
+  await expect(mainClient(f, 'codex:other')('worker_profiles', args)).rejects.toThrow('unavailable');
+  banner = null;
+  signedIn = true;
+  expect((await f.worker('worker_profiles', args))[0]).toMatchObject({ pairs: [], unavailable: expect.stringContaining('No enabled') });
+  expect(await local.options('acp', 'private')).toMatchObject({ models: [], unavailable: expect.any(String) });
+  acp.mockImplementationOnce(async () => { throw new Error('secret data'); });
+  expect(JSON.stringify(await call('worker_profiles', args))).not.toContain('secret');
+  expect(f.approve).not.toHaveBeenCalled();
+  expect(f.store.runs()).toHaveLength(0);
+  expect(f.create).not.toHaveBeenCalled();
+  expect(f.post).not.toHaveBeenCalled();
+  expect(c.fake.requests('turn/start')).toHaveLength(1); // initiating turn only
+});
+
+it('returns one actionable note on idle without a resolution, including a lost note acknowledgement', async () => {
+  const f = await fixture();
+  await f.scheduler.stop();
+  f.host.mainCanvas = () => 'acp:global';
+  const { id } = await f.worker('ask_project', ask);
+  await f.worker('request_routing_status', { id });
+  const s = checkScheduler(f);
+  await s.ready();
+  const post = f.post.getMockImplementation()!;
+  f.post.mockImplementationOnce(async (...args) => { await post(...args); throw new Error('receipt lost'); });
+  f.relay.idle('acp:global', { turn: 'idle', items: [] } as unknown as ChatState);
+  await f.relay.close();
+  expect(f.notes.of(f.origin)).toHaveLength(1);
+  expect(f.notes.of(f.origin)[0]!.text).toMatch(/could not confirm/);
+  expect(f.post).toHaveBeenCalledTimes(2);
+  expect(s.events).toHaveLength(1);
+});
+
+it('binds a resumed Codex main status turn to an approved coordinator receipt and returns to that coordinator only', async () => {
+  const f = await fixture('codex');
+  await f.scheduler.stop();
+  const source = await coordinator(f, 'on-request');
+  const { call } = await source.open();
+  const pending = call('ask_project', ask);
+  await source.answer('allow', 'Send an information-only question?');
+  const { id } = await pending;
+  expect(await call('request_routing_status', { id })).toMatchObject({ status: 'blocked' });
+
+  // Use a different synthetic thread for the global role.
+  const main = 'codex:other';
+  f.host.mainCanvas = () => main;
+  const fake = new FakeAppServer();
+  fake.thread.id = 'other';
+  fake.thread.cwd = f.b;
+  const engine = new CodexEngine({
+    codexPath: '/fake/codex', spawn: fake.spawn, home: f.b,
+    agent: { cwd: f.b, api: f.api, auth: { command: '/unused', args: [] } },
+    onTaskUpdate(thread, u, state) {
+      if (u.op === 'upsert' && u.item.kind === 'user' && !u.item.queued) f.relay.statusTurn('codex:' + thread, u.item.text);
+      if (u.op === 'meta' && u.patch.turn === 'idle' && state) f.relay.idle('codex:' + thread, state);
+    },
+  });
+  clean.push(() => engine.stop());
+  await engine.open('other', () => {});
+  expect(await call('request_routing_status', { id })).toMatchObject({ status: 'queued' });
+  const run = f.store.runs().find(r => r.target.kind === 'session' && r.target.id === main)!;
+  await f.relay.launch(run, (target, text, guard) => {
+    expect(target).toBe(main);
+    return engine.send('other', text, [], guard);
+  });
+  const config = fake.requests('thread/resume')[0].config;
+  const channel = Object.keys(config).find(k => k.startsWith('mcp_servers.canvas_'))!;
+  const resolve = client({ args: config[channel].args, release() {} });
+  expect(await resolve('list')).toContain('resolve_routing_status');
+  await expect(resolve('project_status', {})).rejects.toThrow('other Canvas tools');
+  const token = run.prompt.split(' ').at(-1);
+  expect(await resolve('resolve_routing_status', { id: token })).toEqual({ status: 'handled' });
+  expect(f.notes.of(source.card)).toHaveLength(1);
+  expect(f.notes.of(source.card)[0]!.text).toContain(id);
+  expect(f.notes.of(f.origin)).toHaveLength(0);
+  expect(fake.requests('turn/start')).toHaveLength(1);
+  expect(source.fake.requests('turn/start')).toHaveLength(1);
+  expect(f.create).not.toHaveBeenCalled();
+});
+
+it('separates an enforced provider block on the status turn from a refusal and does not requeue', async () => {
+  const f = await fixture();
+  await f.scheduler.stop();
+  f.host.mainCanvas = () => 'acp:global';
+  const { id } = await f.worker('ask_project', ask);
+  const check = () => f.worker('request_routing_status', { id });
+  await check();
+  const s = checkScheduler(f);
+  const token = await s.ready();
+  const blocked = codexItem({
+    type: 'mcpToolCall', id: 'tool', server: 'canvas_deadbeef', tool: 'resolve_routing_status', status: 'failed',
+    arguments: { id: token }, readOnlyHint: false, result: null,
+    error: { message: 'MCP tool call requires approval, but approval policy is never' },
+    durationMs: 0, appContext: null, pluginId: null, environmentId: null, mcpAppUi: null,
+  }, 1, 'tool');
+  f.relay.idle('acp:global', { turn: 'idle', items: [blocked!] } as ChatState);
+  await f.relay.close();
+  expect(await check()).toMatchObject({ status: 'blocked' });
+  expect(f.notes.of(f.origin)[0]?.text).toContain('provider blocked');
+  expect(f.notes.of(f.origin)[0]?.text).not.toContain(token);
+  expect(f.post).toHaveBeenCalledOnce();
+  expect(s.events).toHaveLength(1);
+  expect(f.approve).toHaveBeenCalledOnce();
+});
+
+it('uses exact runtime Codex pairs per profile and discards a stale policy during verification', async () => {
+  const f = await fixture('codex');
+  const settings = await SettingsFile.load(null);
+  const named = { id: 'second', name: 'Secret label', command: 'codex-acp', args: [], icon: 'codex' as const,
+    env: { CODEX_HOME: f.b }, showInNewSession: true };
+  await settings.update({ acpAgents: [named], modelPermissions: { codex: ['native|low', 'alternate|high'] } });
+  const raw = async (id: string) => ({ models: [{ id, label: 'secret', isDefault: true, efforts: ['low', 'high'] }],
+    model: id, effort: null, modes: [], mode: '' });
+  const models = modelOptions({
+    claude: { options: vi.fn() }, codex: { options: () => raw('native') },
+    acp: { options: agent => raw(agent === named.id ? 'alternate' : 'unexpected') },
+  }, settings, true);
+  let change = false;
+  f.host.profiles = workerProfiles({
+    agents: () => settings.get().acpAgents, permissions: () => settings.get().modelPermissions, options: models.optionsFor,
+    verify: async req => {
+      if (change && req.loginBinding) await settings.update({ modelPermissions: { codex: ['native|low'] } });
+      return req.agent ?? req.provider;
+    },
+  }).list;
+  const list = () => f.worker('worker_profiles', { family: 'codex' });
+  expect(await list()).toEqual([
+    { provider: 'codex', family: 'codex', pairs: [{ model: 'native', effort: 'low' }] },
+    { provider: 'acp:second', family: 'codex', pairs: [{ model: 'alternate', effort: 'high' }] },
+  ]);
+  change = true;
+  await expect(list()).rejects.toThrow('configuration changed');
+  expect(f.approve).not.toHaveBeenCalled();
   expect(f.store.runs()).toHaveLength(0);
 });

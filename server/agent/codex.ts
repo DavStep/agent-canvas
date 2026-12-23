@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import type { ProjectProfile } from './project.ts';
 import { agentPrompt } from './prompt.ts';
-import { CANVAS_TOOLS, type CanvasApi, type ToolResult } from './tools.ts';
+import { CANVAS_TOOLS, outsideStatusTurn, type CanvasApi, type ToolResult } from './tools.ts';
 import { UI_TOOLS } from '../agui/uiTools.ts';
 
 /** The canvas agent's tools on Codex: the canvas's and the UI's (docs/agui.md). */
-export const CODEX_AGENT_TOOLS = [...CANVAS_TOOLS, ...UI_TOOLS];
+export const CODEX_AGENT_TOOLS = outsideStatusTurn([...CANVAS_TOOLS, ...UI_TOOLS]);
 import type { DynamicToolCallParams } from '../engines/codex/protocol/v2/DynamicToolCallParams.ts';
 
 export interface CodexCanvasAgent {
@@ -54,6 +54,9 @@ export async function callCanvasTool(
   if (!tool || params.namespace || !args || typeof args !== 'object' || Array.isArray(args)) {
     return { isError: true, text: 'Unknown canvas tool or invalid arguments.' };
   }
+  const thread = api.canvasThread?.();
+  if (thread && api.background?.relay?.statusOnly(thread) && tool.name !== 'resolve_routing_status')
+    return { isError: true, text: 'Only resolve_routing_status is available for a status check.' };
   if (tool.name === 'set_safety' && args.level === 'turbo' && typeof args.id === 'string' && args.id.startsWith('review:')) {
     const review = tools.find(t => t.name === 'request_full_access');
     if (review) {
