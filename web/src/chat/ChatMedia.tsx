@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { ChatMedia } from '../../../shared/chatMedia.ts';
+import { ChatVideo } from './ChatVideo.tsx';
 import { ImageViewer } from './images.tsx';
 
 /** Only a completed answer with resolved table references provides this renderer. */
@@ -24,7 +25,7 @@ export function MediaPreview({ media }: { media: ChatMedia }) {
   const url = direct ? src : chatMediaUrl(session, src);
   const label = media.label || (direct ? kind : src.split('/').pop()) || kind;
   if (failed === url) return <span className="media-missing">{label} · Preview unavailable</span>;
-  if (kind === 'video') return <video data-chat-media="" className="chat-video" controls preload="metadata" src={url} aria-label={label} onError={() => setFailed(url)} />;
+  if (kind === 'video') return <ChatVideo key={url} src={url} label={label} onError={() => setFailed(url)} />;
   return <>
     <button type="button" className="chat-image" aria-label={`View ${label}`} onClick={() => setOpen(true)}>
       <img data-chat-media="" loading="lazy" referrerPolicy="no-referrer" src={url} alt={label} onError={() => setFailed(url)} />
