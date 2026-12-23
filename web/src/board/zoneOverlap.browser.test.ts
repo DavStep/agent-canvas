@@ -11,6 +11,7 @@ const fixture = (marked: boolean) => `
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 import { Canvas } from './components/Canvas.tsx';
+import { zoneActivity } from './canvas/zoneActivity.ts';
 import { ZoneActionsHost, ZoneFocus } from './canvas/zoneFocus.ts';
 import { cleanZoneSlots } from '../../shared/cardSlots.ts';
 import { session } from './testSession.ts';
@@ -22,7 +23,8 @@ const groups = [group];
 const reminders = ${marked} ? ['vip'] : [];
 const conversations = { messages:{}, pins:reminders, attentionMarks:reminders, manualZones:[] };
 localStorage.setItem('agent-canvas.conversation-order', JSON.stringify(conversations));
-const layout = { zones:[group.zone] };
+const layout = { zones:[group.zone], assignments:Object.fromEntries(cards.map(s => [s.id, group.zone.id])) };
+const activity = zoneActivity(cards, layout);
 const transform = { x:315, y:24, k:1.134 };
 const noop = () => {};
 const view = { transform, watch(fn) { fn(transform); return noop; }, fit:noop, glideTo:noop, hold:noop, panAtEdge:noop, centerOn:noop };
@@ -41,7 +43,7 @@ function Board() {
     localStorage.slots = JSON.stringify(next);
     setSlots(next);
   };
-  return <ZoneFocus.Provider value={{ current:focused ? group : null, choose:focus, activity:{ working:[], byZone:new Map() } }}>
+  return <ZoneFocus.Provider value={{ current:focused ? group : null, choose:focus, activity }}>
     <ZoneActionsHost.Provider value={document.getElementById('tools')}>
       <Canvas groups={groups} layout={layout} sessions={cards} selectedId={selected} onSelect={select}
         now={6000} view={view} request={null} conversations={conversations} cardSlots={() => slots}

@@ -12,7 +12,7 @@ import { boardPlanViews, PLAN_CLOCK_MS } from '../plans/boardPlans.ts';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type FocusEvent, type PointerEvent } from 'react';
 import type { Layout, LayoutOp, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import type { SearchHits } from './JumpBox.tsx';
-import { zoneIdFor } from '../../../shared/layoutOps.ts';
+import { groupByZone, type ZoneActivity } from '../canvas/zoneActivity.ts';
 import { createCardGlide, refreshQuiet } from '../canvas/cardGlide.ts';
 import { trackDrag, type ZoneRect } from '../canvas/drag.ts';
 import { placeZones, rowWidthFor } from '../canvas/placeZones.ts';
@@ -128,30 +128,20 @@ export function slotAt(zone: HTMLElement, x: number, y: number, dragged: string)
   return { col, before };
 }
 
-/** Whether a session in a removed folder zone has come back: it is working, needs the owner, or
-    changed state since the zone was removed. */
-export const backFromHidden = (s: SessionView, hiddenAt: number): boolean =>
-  s.state === 'working' || s.state === 'needs_you' || s.stateSince > hiddenAt;
-
 /** Zones to draw, each with its cards in the given order. Folder zones without sessions are hidden,
     and so are removed ones until one of their sessions comes back. A folder zone that knows its
     folder on disk (`path`: the canvas agent made it) is drawn empty, as a custom zone is, so it is
     there before its first session; removing it takes it off like any other. */
-export function zonesWithCards(sessions: SessionView[], layout: Layout, savedZoneIds?: ReadonlySet<string>): { zone: ZoneLayout; cards: SessionView[] }[] {
-  const hidden = new Map(layout.zones.filter((z) => z.kind === 'folder' && z.hiddenAt !== undefined).map((z) => [z.id, z.hiddenAt!]));
-  const cards = new Map<string, SessionView[]>();
-  for (const s of sessions) {
-    const id = zoneIdFor(s, layout);
-    const hiddenAt = hidden.get(id);
-    if (hiddenAt !== undefined && !backFromHidden(s, hiddenAt)) continue;
-    const list = cards.get(id);
-    if (list) list.push(s);
-    else cards.set(id, [s]);
-  }
-  const zones = layout.zones.filter((z) => z.kind === 'custom' || cards.has(z.id) || ((z.path !== undefined || savedZoneIds?.has(z.id)) && z.hiddenAt === undefined));
+export function zonesWithCards(sessions: SessionView[], layout: Layout, savedZoneIds?: ReadonlySet<string>, activity?: ZoneActivity): { zone: ZoneLayout; cards: SessionView[] }[] {
+  const cards = sessions === activity?.sessions ? activity.sessionsByZone : groupByZone(sessions, layout);
+  // A secondary profile can be the only session in a folder. Draw its zone
+  // even though it belongs under the project orchestrator instead of on a separate tile.
+  const members = activity && cards !== activity.sessionsByZone
+    ? new Map([...activity.sessionsByZone, ...cards]) : cards;
+  const zones = layout.zones.filter((z) => z.kind === 'custom' || members.has(z.id) || ((z.path !== undefined || savedZoneIds?.has(z.id)) && z.hiddenAt === undefined));
   // A session whose folder zone the reader has not created yet still gets a (quiet) zone.
   const drawnIds = new Set(zones.map((z) => z.id));
-  for (const [id, list] of cards) {
+  for (const [id, list] of members) {
     if (drawnIds.has(id)) continue;
     const folder = list[0]!.folder;
     zones.push({ id, name: folder === '' ? 'No folder' : folder, kind: 'folder', folder, x: null, y: null, hueIndex: 6 });
@@ -733,8 +723,8 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
               tile={boardTile?.(zone) ?? null}
               boardItems={zoneItems?.(zone)}
               onMoveTile={focus && !leaving ? moveTile : undefined}
-              sessionCount={cards.length}
-              workingCount={scope?.activity.byZone.get(zone.id)?.length}
+              sessionCount={scope ? scope.activity.sessionsByZone.get(zone.id)?.length ?? 0 : cards.length}
+              workingCount={scope?.activity.workingByZone.get(zone.id)?.length}
               linkedBoards={grouping.byZone.get(zone.id)}
               onOpenBoard={openBoard}
               sessions={grouping.cardsByZone.get(zone.id) ?? cards}

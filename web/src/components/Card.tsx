@@ -200,6 +200,9 @@ export function Card({
   };
   // One state for the plate, the word and the card's colour (web/src/cardState.ts).
   const shown = cardStateOf(s, now);
+  const lastMessage = conversation ? conversation.message ?? s.lastPromptAt : null;
+  const since = ago(lastMessage ?? s.stateSince, now);
+  const ageLabel = lastMessage ? (conversation?.message ? 'You' : 'Last prompt') : 'Last active';
 
   // The CSS stagger stops at ten. Keep the inherited delay stable for later cards.
   const stagger = Math.min(index, 10);
@@ -224,25 +227,26 @@ export function Card({
       {marked && <AttentionMark />}
       {kind === 'task' && (conversation?.pinned ?? pins.includes(s.id)) && <ChatPin />}
       {infra ? <InfraChip result={infraResult} session={s} step={workflow?.step} wait={wait} /> :
-        <CardBody session={s} now={now} index={index} wait={wait} onSelect={onSelect} dependencyReady={dependencyReady}
-          message={conversation?.message} conversation={!!conversation} stateKey={shown.key} plate={shown.plate} />}
+        <>
+          <CardBody session={s} since={since} ageLabel={ageLabel} stateKey={shown.key} plate={shown.plate}
+            now={s.state === 'idle' || s.state === 'unknown' ? undefined : now} />
+          {wait && <div className="link-wait-row"><WaitChip onOpenChat={openChat} wait={wait} destination={titleOf(s)} /></div>}
+          {!wait && dependencyReady && <span className="chip linked-ready"><CardIcon name="done"/>Ready</span>}
+          <CardExtras session={s} now={now} />
+          <CardDetails session={s} index={index} />
+        </>}
     </article>
   );
 }
 
-// Moving or resizing a neighbour changes the wrapper's coordinates every frame.
-// Keep the live contents subscribed, but only reconcile them when their inputs change.
-const CardBody = memo(function CardBody({ session: s, now, index, wait, onSelect, dependencyReady, message, conversation, stateKey, plate }:
-  Pick<CardProps, 'session' | 'now' | 'onSelect' | 'wait' | 'dependencyReady'> & {
-    index: number; message?: number; conversation: boolean;
-    stateKey: CardState['key']; plate: CardState['plate'];
-  }) {
+// Quiet cards only need the displayed age. Active lines, countdowns and schedule
+// badges keep the full clock, and pointer handlers stay on the live wrapper.
+const CardBody = memo(function CardBody({ session: s, now, since, ageLabel, stateKey, plate }: {
+  session: SessionView; now?: number; since: string; ageLabel: string;
+  stateKey: CardState['key']; plate: CardState['plate'];
+}) {
   const title = titleOf(s);
   const compact = s.state === 'idle' || s.state === 'unknown';
-  const lastMessage = message ?? (conversation ? s.lastPromptAt : null);
-  const since = ago(lastMessage ?? s.stateSince, now);
-  const ageLabel = lastMessage ? (message ? 'You' : 'Last prompt') : 'Last active';
-  const model = modelLabel(s.provider, s.model, s.effort) || (s.acp ? 'Not reported' : '');
   return <>
     <div className="card-summary">
       <MatrixGlyph state={plate} />
@@ -252,9 +256,12 @@ const CardBody = memo(function CardBody({ session: s, now, index, wait, onSelect
     </div>
     <div className="card-head"><h3 className="title" title={title}>{title}</h3></div>
     {!compact && <RunActivity session={s} now={now} />}
-    {wait && <div className="link-wait-row"><WaitChip onOpenChat={(trigger, keyboard) => onSelect(s.id, trigger, keyboard)} wait={wait} destination={title} /></div>}
-    {!wait && dependencyReady && <span className="chip linked-ready"><CardIcon name="done"/>Ready</span>}
-    <CardExtras session={s} now={now} />
+  </>;
+});
+
+const CardDetails = memo(function CardDetails({ session: s, index }: { session: SessionView; index: number }) {
+  const model = modelLabel(s.provider, s.model, s.effort) || (s.acp ? 'Not reported' : '');
+  return <>
     {s.subagents.length > 0 && <>
       <HatchRule className="section-rule" />
       <Subagents subs={s.subagents} provider={s.provider} />
@@ -264,7 +271,7 @@ const CardBody = memo(function CardBody({ session: s, now, index, wait, onSelect
       {model && <><dt>Model</dt><dd title={model}>{model}</dd></>}
       {s.branch && <><dt>Branch</dt><dd title={s.branch}>{s.branch}</dd></>}
     </dl>}
-    <CardExtraRows session={s} now={now} />
+    <CardExtraRows session={s} />
     <HatchRule className="section-rule" />
     <div className="board-card-footer" aria-hidden="true"><DotBarcode id={s.id} unit={3} length={30} />
       <span>C / {String(index + 1).padStart(2, '0')}</span>

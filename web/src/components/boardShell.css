@@ -159,7 +159,9 @@
   .app.has-panel .board-shell:not([data-sidebar="open"]) > * { --sessions-open: 0; }
 }
 @container board-shell (max-width: 1150px) {
-  .board-shell[data-sidebar="auto"]:has(.explorer) > * { --sessions-open: 0; }
+  /* A wildcard after :has() here or in motion.css makes Chromium revisit the whole board
+     on child changes, even a new zoom label. Only the four shell regions follow the drawer. */
+  .board-shell[data-sidebar="auto"]:has(.explorer) > :is(.board-navigation, .board-overview, .board-view-tools, .canvas-area) { --sessions-open: 0; }
 }
 /* One track width is the drawer's travel, capped to keep the button reachable
    in a narrow workspace. Only the circular button takes pointer events. */

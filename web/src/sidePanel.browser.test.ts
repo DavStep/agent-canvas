@@ -49,6 +49,29 @@ async function open(page: Page) {
   await page.locator('.zone-files').first().waitFor({ state: 'attached' });
 }
 
+it.skipIf(!testBrowserReady())('keeps all four shell regions in sync when the explorer folds the Sessions drawer', async () => {
+  const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
+  const browser = await chromium.launch(chromiumLaunchOptions(executable!));
+  try {
+    const page = await browser.newPage({ viewport: { width: 1100, height: 700 } });
+    await open(page);
+    const regions = page.locator('.board-shell > :is(.board-navigation, .canvas-area, .board-view-tools, .board-overview)');
+    const check = async (visible: boolean) => {
+      await page.locator(`.board-navigation[data-sessions-visible="${visible}"]`).waitFor({ state: 'attached' });
+      const values = await regions.evaluateAll(els => els.map(el => {
+        const style = getComputedStyle(el);
+        return [style.getPropertyValue('--sessions-open').trim(), style.getPropertyValue('--drawer-time').trim()];
+      }));
+      expect(values).toEqual(Array(4).fill(visible ? ['1', '320ms'] : ['0', '220ms']));
+    };
+    await check(true);
+    await page.locator('.zone-files').first().evaluate(el => (el as HTMLElement).click());
+    await check(false);
+    await page.keyboard.press('Escape');
+    await check(true);
+  } finally { await browser.close(); }
+}, 30_000);
+
 /** Opens a panel with `press`, samples it a third of the way in, presses again (it turns round),
     presses once more (it comes back, the same element), and samples it at rest. */
 async function slide({ selector, press }: { selector: string; press: string }) {

@@ -18,7 +18,7 @@ export function CardExtras({ session, now }: { session: SessionView; now: number
 }
 
 /** Rows under the card's body. */
-export function CardExtraRows({ session }: { session: SessionView; now: number }) {
+export function CardExtraRows({ session }: { session: SessionView }) {
   return <>
     <WorkflowStepRow cardId={session.id} />
     <CardArtifacts sessionId={session.id} />

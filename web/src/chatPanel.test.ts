@@ -229,9 +229,10 @@ describe('who is working, by zone', () => {
     await show({});
     expect(counts()).toEqual({ 'folder:alpha': 3, 'folder:beta': 1, 'folder:quiet': 0, 'folder:gone': 1, mine: 1 });
     const row = dropdownOptions(q('button.board-zone-picker')!).find(r => r.value === 'folder:alpha')!;
-    // The second orchestrator has no card of its own, so the zone's session total stays its cards'.
-    expect(row.ariaLabel ?? row.getAttribute('aria-label')).toBe('alpha, 3 working, 3 sessions');
-    expect(row.querySelector('small')!.textContent).toBe('3');
+    // Secondary orchestrators count in both figures even without a separate tile.
+    expect(row.ariaLabel ?? row.getAttribute('aria-label')).toBe('alpha, 3 working, 4 sessions');
+    expect(row.querySelector('small')!.textContent).toBe('4');
+    expect(q('[data-zone-id="folder:alpha"] .zone-label .n')?.textContent).toBe('4 sessions');
     expect(q('[data-zone-id="folder:quiet"] .zone-working')).toBeNull();
     // A tab reaches into the zone above, so a lower zone always lies over a higher one.
     await show({ layout: { ...layout, zones: layout.zones.map((z, i) => ({ ...z, x: 0, y: (9 - i) * 700 })) } });
@@ -239,6 +240,21 @@ describe('who is working, by zone', () => {
     const y = (el: HTMLElement) => parseFloat(el.style.translate.split(' ')[1]!), depth = (el: HTMLElement) => Number(el.style.getPropertyValue('--zone-depth'));
     expect([...zones].sort((a, b) => depth(a) - depth(b))).toEqual([...zones].sort((a, b) => y(a) - y(b)));
     expect(zones.every(el => depth(el) < 0)).toBe(true);
+  });
+
+  it('keeps a project with just a secondary orchestrator reachable and includes it in both totals', async () => {
+    await render();
+    await show({ sessions: [at('second', 'alpha')] });
+    expect(counts()['folder:alpha']).toBe(1);
+    for (const picker of ['button.board-zone-picker', 'button.rail-filter']) {
+      const row = dropdownOptions(q(picker)!).find(r => r.value === 'folder:alpha')!;
+      expect(row.getAttribute('aria-label')).toBe('alpha, 1 working, 1 session');
+    }
+    await chooseOption(q('button.board-zone-picker')!, 'folder:alpha');
+    expect(q('.sessions-summary .counts')?.textContent).toContain('1 session·1 working');
+    await show({ sessions: [at('second', 'alpha', { state: 'idle' })] });
+    expect(q('.sessions-summary .counts')?.textContent).toContain('1 session·0 working');
+    expect(q('.rail-row')?.title).toBe('second');
   });
 
   it('drops a session that finishes, stops, asks, is archived or goes away, on that snapshot', async () => {
@@ -451,6 +467,8 @@ describe('the chat panel', () => {
   it('reuses the painted grid during a pinch and keeps its spacing and zoom readout exact', async () => {
     await render();
     const workspace = q('.workspace')!, grid = q('.workspace-grid')!, board = q('.board')!;
+    const readout = q('button[title="Reset zoom to 100%"]')!;
+    const label = readout.firstChild;
     const painted = new Set<string>();
     const scale = (el: HTMLElement) => Number(/scale\(([^)]+)\)/.exec(el.style.transform)?.[1]);
     await act(async () => {
@@ -460,7 +478,9 @@ describe('the chat panel', () => {
         const zoom = scale(board);
         expect(board.hasAttribute('data-distant')).toBe(zoom < .5);
         expect(parseFloat(grid.style.backgroundSize) * scale(grid)).toBeCloseTo(20 * zoom * (zoom < .5 ? 2 : 1), 3);
-        expect(q('button[title="Reset zoom to 100%"]')?.textContent).toBe(`${Math.round(zoom * 100)}%`);
+        expect(readout.firstChild).toBe(label);
+        expect(readout.textContent).toBe(`${Math.round(zoom * 100)}%`);
+        expect(readout.getAttribute('aria-label')).toBe(`Zoom ${readout.textContent}, reset to 100%`);
       }
     });
     expect(painted.size).toBeLessThanOrEqual(3);

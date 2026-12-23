@@ -22,7 +22,7 @@ export interface RailGroup { key: 'interrupted' | 'needs' | 'unchecked' | 'done'
 /** Groups the sessions visible under the current zone filter. Needs you holds exactly what the top
     bar counts as needing the owner (shared/attention.ts `needsOwner`), Answered included (the owner's
     call), less the interrupted, which have their own group; so a waiting row never sits under Done. */
-export function railGroups(inZone: SessionView[]): RailGroup[] {
+export function railGroups(inZone: readonly SessionView[]): RailGroup[] {
   const unchecked: SessionView[] = [];
   const done: SessionView[] = [];
   for (const s of inZone) {
@@ -73,14 +73,8 @@ export const Rail = memo(function Rail({ projectIds, pins, waits, sessions, curr
   const pinnedIds = useMemo(() => new Set(pins ?? prefs.pins), [pins, prefs.pins]);
   const scope = useContext(ZoneFocus);
   const selected = scope?.current;
-  const working = scope?.activity.byZone;
   const zone = selected?.zone ?? null;
-  const visible = useMemo(() => {
-    if (!selected) return sessions;
-    // A project's other orchestrators have no card of their own; list one while it works, as the count does.
-    const ids = new Set([...selected.cards, ...working?.get(selected.zone.id) ?? []].map(s => s.id));
-    return sessions.filter(s => ids.has(s.id));
-  }, [selected, sessions, working]);
+  const visible = selected ? scope.activity.sessionsByZone.get(selected.zone.id) ?? [] : scope?.activity.sessions ?? sessions;
   const marks = useMemo(() => new Set(prefs.attentionMarks), [prefs.attentionMarks]);
   const markedCount = useMemo(() => visible.reduce((n, s) => n + Number(marks.has(s.id)), 0), [visible, marks]);
   const [onlyMarked, setOnlyMarked] = useState(false);

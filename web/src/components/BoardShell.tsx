@@ -246,13 +246,14 @@ function ZoomButton({ view, onReset }: { view: PanZoom; onReset(): void }) {
   const percent = Math.round(view.transform.k * 100);
   useLayoutEffect(() => {
     const el = button.current;
-    if (!el) return;
-    let shown = el.textContent;
+    // Replacing the button's children on every wheel event invalidates styles across
+    // the board. Update React's single text node in place, including during Fit.
+    const label = el?.firstChild;
+    if (!el || !label) return;
     return view.watch(({ k }) => {
       const next = `${Math.round(k * 100)}%`;
-      if (next === shown) return;
-      shown = next;
-      el.textContent = next;
+      if (next === label.nodeValue) return;
+      label.nodeValue = next;
       el.setAttribute('aria-label', `Zoom ${next}, reset to 100%`);
     });
   }, [view.watch]);
@@ -273,18 +274,16 @@ export function BoardShell(props: BoardShellProps) {
   const { connected } = props;
   const scope = useContext(ZoneFocus);
   const focused = scope?.current;
-  const sessions = useMemo(() => {
-    if (!focused || !props.sessions) return props.sessions;
-    const ids = new Set(focused.cards.map(s => s.id));
-    return props.sessions.filter(s => ids.has(s.id));
-  }, [focused, props.sessions]);
+  const sessions = focused
+    ? scope.activity.sessionsByZone.get(focused.zone.id) ?? []
+    : props.sessions && (scope?.activity.sessions ?? props.sessions);
   const [compactActions, setCompactActions] = useState(false);
   const [actionsHost, setActionsHost] = useState<HTMLDivElement | null>(null);
   const archived = useMemo(() => Object.entries(props.archivedChats ?? {}), [props.archivedChats]);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const total = sessions?.length ?? null;
   const needs = sessions ? needsCount(sessions) : 0;
-  const running = (focused ? scope?.activity.byZone.get(focused.zone.id) : scope?.activity.working) ?? [];
+  const running = (focused ? scope?.activity.workingByZone.get(focused.zone.id) : scope?.activity.working) ?? [];
   const working = running.length;
   // Auto follows the responsive navigation width. Explicit toggles take effect immediately.
   const [sidebar, setSidebar] = useState<'auto' | 'open' | 'closed'>('auto');

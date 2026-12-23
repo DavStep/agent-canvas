@@ -409,8 +409,8 @@ export function App() {
     for (const zone of layout?.zones ?? []) if (zone.folder !== null && folders.has(zone.folder)) ids.add(zone.id);
     return ids;
   }, [diagrams, savedZones, board.zoneIds, notes.zoneIds, layout?.zones, threads, snapshot?.runs]);
-  const groups = useMemo(() => boardSessions && layout ? zonesWithCards(boardSessions, layout, keptZones) : [], [boardSessions, layout, keptZones]);
   const activity = useMemo(() => zoneActivity(sessions, layout), [sessions, layout]);
+  const groups = useMemo(() => boardSessions && layout ? zonesWithCards(boardSessions, layout, keptZones, activity) : [], [boardSessions, layout, keptZones, activity]);
   const scope = useZoneFocus(groups, !!layout && !!boardSessions, send, activity);
   const links = useMemo(() => linesOf(snapshot?.runs?.filter(run => !run.board)), [snapshot?.runs]);
   const waits = useMemo(() => cardWaits(snapshot?.runs), [snapshot?.runs]);

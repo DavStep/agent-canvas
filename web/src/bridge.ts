@@ -6,7 +6,7 @@ import type { AccountReadRequest, AccountsView } from '../../shared/account.ts';
 import type { DirListing, FilePreview } from '../../shared/files.ts';
 import type { AppSettings, BoardImageImport, CanvasBridge, OwnerDelivery, UpdateAction, CanvasFiles, NewSessionRequest, PreviewCommand, PreviewState, PreviewZoom, ProviderOptions, SettingsPatch } from '../../shared/bridge.ts';
 import type { ApprovalAnswer, ChatUpdate, ImageRef, Provider, SessionProvider } from '../../shared/chat.ts';
-import type { LayoutOp, Snapshot } from '../../shared/types.ts';
+import type { LayoutOp, SessionView, Snapshot } from '../../shared/types.ts';
 import type { NoteImage } from '../../shared/boardNotes.ts';
 import type { RunOp } from '../../shared/runs.ts';
 import type { UsagePeriod, UsageSummary } from '../../shared/usage.ts';
@@ -37,11 +37,35 @@ export function revealFile(path: string): Promise<void> {
   return canvas ? canvas.revealFile(path) : missing();
 }
 
+// IPC clones even untouched sessions. Reuse an unchanged flat record so a new
+// activity line on one card doesn't invalidate every other card's memo. Fail
+// open to a redraw for changed nested data, except for cloned empty lists.
+function unchanged(a: SessionView, b: SessionView): boolean {
+  if (a === b) return true;
+  const keys = Object.keys(a) as (keyof SessionView)[];
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every(key => {
+    const x = a[key], y = b[key];
+    return Object.hasOwn(b, key) && (x === y || (Array.isArray(x) && !x.length && Array.isArray(y) && !y.length));
+  });
+}
+
+export function mergeSnapshot(prev: Snapshot | null, next: Snapshot): Snapshot {
+  if (!prev) return next;
+  if (next.sequence !== undefined && prev.sequence !== undefined && next.sequence < prev.sequence) return prev;
+  if (prev.sessions === next.sessions) return next;
+  const before = new Map(prev.sessions.map(s => [s.id, s]));
+  const sessions = next.sessions.map(s => {
+    const old = before.get(s.id);
+    return old && unchanged(old, s) ? old : s;
+  });
+  return { ...next, sessions };
+}
+
 /** The latest snapshot. The main process lives as long as the page, so the link is up while the bridge exists. */
 export function useSnapshot(): { snapshot: Snapshot | null; connected: boolean } {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  useEffect(() => canvas?.onSnapshot(next => setSnapshot(prev =>
-    next.sequence !== undefined && prev?.sequence !== undefined && next.sequence < prev.sequence ? prev : next)), []);
+  useEffect(() => canvas?.onSnapshot(next => setSnapshot(prev => mergeSnapshot(prev, next))), []);
   return { snapshot, connected: canvas !== undefined };
 }
 
