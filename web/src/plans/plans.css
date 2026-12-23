@@ -74,6 +74,11 @@ button.plan-step-row:focus-visible { outline: 2px solid var(--ring); outline-off
 .plan-done-word { flex: none; margin-left: -5px; }
 .orch-plan.is-settled .orch-plan-count, .cs-plan.is-settled .cs-plan-count { color: var(--live); }
 
+/* A completed plan is part of the transcript, with a single scroll area. */
+.thread-col .cs-plan.is-settled { width: 100%; margin: 0 0 12px; padding: 0; border: 0; }
+.thread-col .cs-plan-head { color: var(--ink-soft); }
+.thread-col .cs-plan .plan-list { max-height: none; overflow: visible; }
+
 /* Match the docked composer's gutters. Keep the action beside the open-chat
    button in a stable column, including while the save is in flight. */
 .is-panel .cs-plan { width: calc(100% - 24px); }

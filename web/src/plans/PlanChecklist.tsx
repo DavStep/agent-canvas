@@ -1,11 +1,11 @@
 // A board plan as the owner reads it (shared/plans.ts, docs/plans.md): one line a step, a status
 // glyph and the step's title, the way Claude's task list reads. On an orchestrator's card it is
-// compact (a few steps, the rest counted); in the chat it sits above the composer with each step's
+// compact (a few steps, the rest counted). In chat, unfinished plans sit above the composer with each step's
 // status in words. A step a chat carries opens that chat. State is a glyph and a word, never a
 // stripe or a colour alone.
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type MouseEvent } from 'react';
 import { ReviewButton } from './ReviewButton.tsx';
-import { markPlanSeen, usePlanPhase, usePlanSeen } from './settle.ts';
+import { markPlanSeen } from './settle.ts';
 import { STATUS_WORD, type PlanView, type StepStatus, type StepView } from '../../../shared/plans.ts';
 
 const CHECK = 'M4.8 8.3l2.1 2.1 4.3-4.6';
@@ -125,24 +125,60 @@ export function PlanDone({ plan }: { plan: PlanView }) {
   );
 }
 
-/** The plan at the foot of its owner's chat: its title and count, folding open and closed. A
-    finished plan shows whole for a moment, then folds to its one line; the owner can open it
-    again. Having it on screen counts as the owner having seen it, so it leaves the card. */
-export function ChatPlan({ plan, onOpen }: { plan: PlanView; onOpen?: PlanChecklistProps['onOpen'] }) {
-  const seen = usePlanSeen(plan.owner);
-  const phase = usePlanPhase(plan, seen);
-  // The owner's own fold wins until the plan settles again (a new settledAt).
+type ChatPlanProps = { plan: PlanView; onOpen?: PlanChecklistProps['onOpen'] };
+
+/** The same disclosure in two places. Keep a pressed row in place until its
+    click has landed, even if the final receipt arrives during the gesture. */
+export function useChatPlan(plan: PlanView | undefined, onOpen: ChatPlanProps['onOpen']) {
+  const [pressed, setPressed] = useState<PlanView>();
+  useEffect(() => {
+    if (!pressed) return;
+    const release = () => setPressed(undefined);
+    // A pointerup precedes click. Defer moving the target until both have run.
+    let timer: ReturnType<typeof setTimeout>;
+    const afterClick = () => { timer = setTimeout(release, 0); };
+    window.addEventListener('pointerup', afterClick, true);
+    window.addEventListener('pointercancel', release, true);
+    window.addEventListener('blur', release);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pointerup', afterClick, true);
+      window.removeEventListener('pointercancel', release, true);
+      window.removeEventListener('blur', release);
+    };
+  }, [pressed]);
+
+  // The disclosure moves between DOM parents. Keep keyboard focus on it
+  // when reviewing, without stealing focus from a draft or scrolling history.
+  const transfer = useRef<string | null>(null);
+  const key = plan && JSON.stringify([plan.owner, plan.createdAt]);
+  const ref = useCallback((el: HTMLElement | null) => {
+    if (!el || !key) return;
+    if (transfer.current === key) el.querySelector<HTMLButtonElement>('.cs-plan-head')?.focus({ preventScroll: true });
+    transfer.current = null;
+    return () => { transfer.current = el.contains(document.activeElement) ? key : null; };
+  }, [key]);
+  if (!plan) return {};
+  const view = pressed?.owner === plan.owner && pressed.createdAt === plan.createdAt ? pressed : plan;
+  const node = <ChatPlan key={key} plan={view} onOpen={onOpen} ref={ref} onPress={() => setPressed(view)} />;
+  return view.settledAt === undefined ? { pinned: node } : { history: { at: view.settledAt, node } };
+}
+
+export function ChatPlan({ plan, onOpen, ref, onPress }: ChatPlanProps & {
+  ref?: React.Ref<HTMLElement>; onPress?(): void;
+}) {
   const [choice, setChoice] = useState<{ at: number | undefined; open: boolean } | null>(null);
-  const settledFold = plan.settledAt !== undefined && phase !== 'open';
-  const open = choice && choice.at === plan.settledAt ? choice.open : !settledFold;
+  const open = choice && choice.at === plan.settledAt ? choice.open : plan.settledAt === undefined;
   useEffect(() => { if (plan.settledAt !== undefined) markPlanSeen(plan.owner, Date.now()); }, [plan.owner, plan.settledAt]);
-  const status = plan.settledAt !== undefined ? planCount(plan) : STATUS_WORD[plan.status];
+  const status = STATUS_WORD[plan.status];
+  const count = `${plan.done} of ${plan.total}`;
   return (
-    <section className={`cs-plan is-${plan.status}${plan.settledAt !== undefined ? ' is-settled' : ''}`} aria-label="Plan">
-      <button type="button" className="cs-plan-head" aria-expanded={open} onClick={() => setChoice({ at: plan.settledAt, open: !open })}>
+    <section ref={ref} onPointerDownCapture={onPress} className={`cs-plan is-${plan.status}${plan.settledAt !== undefined ? ' is-settled' : ''}`} aria-label="Plan">
+      <button type="button" className="cs-plan-head" aria-expanded={open}
+        aria-label={`${plan.title} · ${status} · ${count}`} onClick={() => setChoice({ at: plan.settledAt, open: !open })}>
         <StepGlyph status={plan.status} />
         <span className="cs-plan-title" title={plan.title}>{plan.title}</span>
-        <span className="cs-plan-count" title={status}>{planCount(plan)}</span>
+        <span className="cs-plan-count" title={status}>{plan.status === 'skipped' ? status : count}</span>
         <svg className="cs-plan-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>
       </button>
       {open && <PlanChecklist plan={plan} variant="chat" onOpen={onOpen} />}

@@ -342,6 +342,8 @@ export interface ThreadProps {
   interruption?: SessionInterruption | null;
   /** Shown right under the closing divider: the interrupted turn's Continue and Abort. */
   footer?: ReactNode;
+  /** The settled checklist belongs with the conversation it completed. */
+  planEntry?: { at: number; node: ReactNode };
   /** What the last turn made to look at, listed under its divider; `pending` while the session
       waits on the owner to look (its card says "To look at"): the divider says so, in purple. */
   look?: { pending: boolean; items: readonly LookItem[] } | null;
@@ -476,7 +478,7 @@ export function Thread(p: ThreadProps) {
     } else if (prepended) el.scrollTop = el.scrollHeight - fromBottom.current;
     lastTop.current = el.scrollTop;
     fromBottom.current = el.scrollHeight - el.scrollTop;
-  }, [p.items, boundary]);
+  }, [p.items, boundary, p.planEntry?.at]);
 
   const evidence = useContext(EvidenceContext);
   useEffect(() => {
@@ -706,6 +708,13 @@ export function Thread(p: ThreadProps) {
     </HiddenMedia.Provider>;
   };
   const rows = groupProcess(history, inProcess);
+  // Keep a completed plan before the next prompt, outside folded processes
+  // and above the final divider. Later turns scroll it away like any reply.
+  const entry = p.planEntry;
+  const nextPrompt = entry && rows.findIndex(({ blocks: [b] }) =>
+    b?.type === 'item' && b.item.kind === 'user' && b.item.at > entry.at);
+  const before = nextPrompt === undefined || nextPrompt < 0 ? rows.length
+    : rows[nextPrompt - 1]?.blocks[0]?.type === 'day' ? nextPrompt - 1 : nextPrompt;
   const pageSize = 48;
   const reveal = p.request || evidence?.request || p.pickedTool || p.activeQuestion ||
     p.items.some(item => (item.kind === 'approval' || item.kind === 'question') && item.status === 'pending');
@@ -752,6 +761,7 @@ export function Thread(p: ThreadProps) {
       <div ref={column} className="thread-col">
         {(offset > 0 || p.hasOlder) && <button type="button" className="t-older" onClick={loadOlder}>Earlier messages</button>}
         {sessionHost === null && <InlineEvidence turn={null} />}
+        {before <= offset && entry?.node}
         {blocks.length === 0 ? <div className="t-empty">{p.emptyNote ?? 'No messages yet.'}</div> : rows.map((g, i) => i < offset ? null : <Fragment key={g.blocks[0]!.key}>
           {g.turn === null ? <>{drawWithPreviews(g.blocks[0]!)}{aside(g.blocks[0]!)}</> : (
           <div key={`body-${g.blocks[0]!.key}`} className={`t-process-body${moving?.key === g.turn ? (moving.closing ? ' is-closing' : ' is-opening') : ''}`}>
@@ -760,7 +770,9 @@ export function Thread(p: ThreadProps) {
             {evidenceIn.has(i) && <InlineEvidence turn={evidenceIn.get(i)!} />}
             {i === filesRow && <FileChanges />}
           </div>
-        )}{after.has(i) && <InlineEvidence turn={after.get(i)!} />}</Fragment>)}
+        )}{after.has(i) && <InlineEvidence turn={after.get(i)!} />}
+          {i + 1 === before && entry?.node}
+        </Fragment>)}
         {pending.length > 0 && <PendingApprovals requests={pending} context={p.approvalOrigin} onAnswer={answersFor(pending[0]!.item.id).approval} />}
         {ending && (ending.kind === 'done' ? <>
           {/* The same state as the card: "To look at" (purple) while what the turn made waits to

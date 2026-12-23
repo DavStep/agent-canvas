@@ -88,6 +88,7 @@ export interface StepView {
 }
 
 export interface PlanView {
+  createdAt: number;
   owner: string;
   title: string;
   steps: StepView[];
@@ -452,7 +453,7 @@ export function planView(plan: BoardPlan, ctx: PlanContext, depth = 0): PlanView
   // Settled: every step done or skipped. A step the agent settled itself counts from the plan's last change.
   const settledAt = status === 'done' || status === 'skipped' ? Math.max(plan.updatedAt, ...steps.map((s) => s.settledAt ?? 0)) : undefined;
   return {
-    owner: plan.owner, title: plan.title, steps,
+    owner: plan.owner, createdAt: plan.createdAt, title: plan.title, steps,
     done: statuses.filter((s) => s === 'done' || s === 'skipped').length, total: steps.length,
     status, updatedAt: plan.updatedAt, ...(settledAt !== undefined ? { settledAt } : {}),
   };

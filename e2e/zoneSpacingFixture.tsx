@@ -10,7 +10,7 @@ const active = session({ id: 'build', name: 'Verify the new level layout', state
   chatKind: 'task', model: 'GPT-5.4', subagents: [{ id: 'a', description: 'Layout checks', type: 'worker', state: 'working' }] });
 const recent = session({ id: 'feedback', name: 'Review controller hints' });
 const older = Array.from({ length: 18 }, (_, i) => session({ id: 'older-' + i, name: 'Earlier session ' + (i + 1) }));
-const plan: PlanView = { owner: orch.id, title: 'Level review', done: 1, total: 2, updatedAt: 0, status: 'active', steps: [
+const plan: PlanView = { owner: orch.id, title: 'Level review', done: 1, total: 2, createdAt: 0, updatedAt: 0, status: 'active', steps: [
   { id: 'layout', title: 'Update the layout', status: 'done', word: 'Done' },
   { id: 'check', title: 'Verify the changes', status: 'active', word: 'Working' },
 ] };

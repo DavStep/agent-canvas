@@ -117,7 +117,7 @@ it.skipIf(!testBrowserReady())('holds an install step to the install, and lets a
     await page.getByRole('button', { name: 'Open the calendar chat' }).click();
     const chat = '[data-col="chat"] .cs-plan:nth-child(4)';
     expect(await page.locator(`${chat} .cs-plan-head`).getAttribute('aria-expanded')).toBe('false');
-    expect(await page.locator(`${chat} .cs-plan-count`).textContent()).toBe('Done');
+    expect(await page.locator(`${chat} .cs-plan-count`).textContent()).toBe('2 of 2');
     await page.locator(`${cal} .orch-plan`).waitFor({ state: 'detached' });
     expect(await page.locator(`${cal} .project-chat-excerpt`).textContent()).toBe('Calendar sync is fixed and merged.');
     // It can be opened again from the chat.
@@ -127,7 +127,10 @@ it.skipIf(!testBrowserReady())('holds an install step to the install, and lets a
     // The install lands (the Mac runs v0.1.10): the plan shows whole with Done, before it folds in a minute.
     await page.getByRole('button', { name: 'Advance' }).click();
     expect(await page.locator(`${art} .orch-plan.is-settled .orch-plan-count`).textContent()).toBe('Done');
-    expect(await page.locator('[data-col="chat"] .cs-plan:nth-child(3) .plan-step-word').last().textContent()).toBe('Installed v0.1.10');
+    const settled = page.locator('[data-col="chat"] .cs-plan:nth-child(3)');
+    expect(await settled.locator('.cs-plan-head').getAttribute('aria-expanded')).toBe('false');
+    await settled.locator('.cs-plan-head').click();
+    expect(await settled.locator('.plan-step-word').last().textContent()).toBe('Installed v0.1.10');
     expect(await page.locator(`${art} .plan-step.is-done`).count()).toBe(2);
     if (SHOTS) { await page.waitForTimeout(500); await page.locator(art).screenshot({ path: path.join(SHOTS, 'plan-card-settled.png') }); }
     expect(errors).toEqual([]);

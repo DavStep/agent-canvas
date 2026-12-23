@@ -21,7 +21,7 @@ import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 import { OrchestratorCard } from '../components/OrchestratorCard.tsx';
 import { WorkerReviews } from './PlanReview.tsx';
-import { ChatPlan } from './PlanChecklist.tsx';
+import { useChatPlan } from './PlanChecklist.tsx';
 import { chatPlan, boardPlanViews, reviewSteps } from './boardPlans.ts';
 import { planReviewGesture } from '../../../electron/planReviewGesture.ts';
 
@@ -34,6 +34,7 @@ function Fixture({initial}) {
   }};
   const open = id => window.opened = id;
   const [orch, worker] = ctx.sessions;
+  const checklist = useChatPlan(chatPlan(ctx, 'orch'), open);
   const items = [{kind:'user', text:worker.lastPrompt}, {kind:'assistant', text:worker.lastAnswer, providerTurnId:'turn'}];
   return <main style={{display:'flex', gap:24, padding:24, alignItems:'start', background:'var(--background)', font:'13px var(--font-sans)',color:'var(--foreground)'}}>
     <section className="zone" style={{position:'relative', width:300, padding:16, borderRadius:18, background:'var(--sidebar)'}}>
@@ -42,7 +43,7 @@ function Fixture({initial}) {
     </section>
     <section id="panel" className="is-panel" style={{width:680, flexShrink:0}}>
       <h3 style={{margin:'12px 20px'}}>Orchestrator chat</h3>
-      <ChatPlan plan={chatPlan(ctx,'orch')} onOpen={open} />
+      <div className="thread-col">{checklist.history?.node}</div>{checklist.pinned}
       <div style={{margin:'28px 20px 12px'}}><h3>Worker chat</h3>
         <p>{worker.lastAnswer}</p>
         <WorkerReviews steps={reviewSteps(ctx).get('worker') ?? []} items={items} />
@@ -102,8 +103,13 @@ it.skipIf(!testBrowserReady())('reviews only on a trusted click or key, syncs bo
   const { page, worker, button, chat, show, shot, save, errors } = await openFixture();
   const check = async (done: boolean) => {
     await page.locator(done ? '.cs-plan.is-settled' : '.cs-plan.is-needs_you').waitFor();
+    if (done) {
+      const head = chat.locator('.cs-plan-head');
+      expect(await head.getAttribute('aria-expanded')).toBe('false');
+      await head.press('Enter');
+    }
     const count = done ? '2 of 2 · Done' : '1 of 2';
-    expect(await page.locator('.orch-plan-count,.cs-plan-count').allTextContents()).toEqual([count, count]);
+    expect(await page.locator('.orch-plan-count,.cs-plan-count').allTextContents()).toEqual([count, done ? '2 of 2' : count]);
     expect(await page.locator('.orch-plan .plan-step.is-done,.cs-plan .plan-step.is-done').count()).toBe(done ? 4 : 2);
     expect(await chat.locator('.plan-step-word').allTextContents()).toEqual(done ? ['Checked', 'Done'] : ['Done']);
     expect(await chat.locator('.plan-step-row').first().getAttribute('aria-label')).toContain(done ? 'Checked by you' : 'Needs check');
@@ -135,8 +141,9 @@ it.skipIf(!testBrowserReady())('reviews only on a trusted click or key, syncs bo
   await button.press('Enter');
   expect(save.calls).toBe(2); // one failed write and the single in-flight save
   finishSave();
+  await chat.locator('.cs-plan-head[aria-expanded="false"]').waitFor();
+  expect(await chat.locator('.cs-plan-head').evaluate(b => b.matches(':focus-visible'))).toBe(true);
   await check(true);
-  expect(await button.evaluate(b => b.matches(':focus-visible'))).toBe(true);
   await shot('after');
   await page.reload();
   await show();

@@ -53,7 +53,7 @@ import { chatBlocks, useChat } from './useChat.ts';
 import { QueuedMessages } from './QueuedMessages.tsx';
 import { matchesReview } from '../../../shared/planReview.ts';
 import { WorkerReviews } from '../plans/PlanReview.tsx';
-import { ChatPlan } from '../plans/PlanChecklist.tsx';
+import { useChatPlan } from '../plans/PlanChecklist.tsx';
 import type { PlanView, StepView } from '../../../shared/plans.ts';
 import { ChatArtifacts } from '../artifacts/ArtifactStrip.tsx';
 import type { RunView } from '../../../shared/runs.ts';
@@ -221,7 +221,7 @@ export interface ChatScreenProps {
   fill?: { text: string; append?: boolean } | null;
   /** Messages queued for this chat while it was busy, next first (QueuedMessages). */
   queued?: RunView[];
-  /** The plan this chat posted (web/src/plans), live: above the composer. */
+  /** The plan this chat posted (web/src/plans), pinned until it settles, then in history. */
   plan?: PlanView;
   reviews?: StepView[];
   approvalTask?: {id:string; title:string};
@@ -240,6 +240,7 @@ export function ChatScreen({
   const projectOrchestrator = projectIds?.has(sessionId);
   const projectEditor = useMemo(() => project ? composerDraft(sessionId) : undefined, [sessionId, !!project]);
   const chat = useChat(sessionId);
+  const checklist = useChatPlan(plan, onOpen);
   const { state, send } = chat;
   // ⇄ picked an orchestrator with no conversation yet: the chat shows it, empty, until its first
   // message starts it and opens the new conversation here. Opening another chat leaves it.
@@ -498,6 +499,7 @@ export function ChatScreen({
               onLook={() => { if (session && attentionOf(session) === 'look') markSeen([session.id]).catch(() => {}); }}
               sessionTitle={sessionLinks.title}
               onOpenSession={sessionLinks.open}
+              planEntry={checklist.history}
               footer={<>
               {resting && reviews && !interruption && !asking && <WorkerReviews steps={reviews} items={state.items} />}
               {projectOrchestrator && !agent && <AccessReview key={sessionId} origin={sessionId} onPending={setReview} />}
@@ -558,7 +560,7 @@ export function ChatScreen({
               </div>
             )}
             {blocks.warning !== null && <div className="cs-banner is-warning" role="status"><span>{blocks.warning}</span></div>}
-            {plan && <ChatPlan plan={plan} onOpen={onOpen} />}
+            {checklist.pinned}
             {queued && queued.length > 0 && <QueuedMessages runs={queued} session={sessionId}
               canSteer={turning && !waitForAnswer && !blocks.readOnly && !blocks.blocked && supportsSteering(provider, state)}
               blocked={blocks.blocked !== null || blocks.readOnly} />}

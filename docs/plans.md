@@ -113,7 +113,7 @@ to that chat with `update_plan`. An infra chat is also held to what it is called
 
 After personally reviewing a finished **Needs check** result, the owner can choose **Mark as checked**
 in the expanded chat plan or under the matching worker reply. The step reads **Checked by you** and
-counts toward the plan and its parent. Reopen the folded plan and choose **Undo** to withdraw the
+counts toward the plan and its parent. Open the plan in conversation history and choose **Undo** to withdraw the
 review. Opening a chat alone never accepts anything.
 
 Only an owner click or keyboard activation in the app can save a review. Main validates the current
@@ -148,19 +148,19 @@ the running version matches or is newer. Extension versions are independent of t
 
 ## A finished plan quiets down
 
-When every step is done or skipped the plan settles (`settledAt`: when its last step did). Then
-(`planPhase`, `PLAN_FOLD_MS`, `PLAN_HIDE_MS`):
+When every step is done or skipped, the plan settles at the last completion time
+(`settledAt`). The checklist above the composer moves into the conversation as a collapsed
+entry before the next prompt. This also applies when the chat reopens or a receipt arrives
+late. Expand the entry to inspect steps, open their chats or undo a review. Reopening work
+brings the checklist back above the composer. A new plan starts expanded.
 
-1. For a minute it shows whole, its count reading "Done".
-2. It folds to one line, "✓ <title> · done", on the card and in the chat.
-3. It leaves the orchestrator's card once the owner has seen it (its chat was open after it
-   settled; kept in the page's storage, `web/src/plans/settle.ts`), or after an hour. The card shows
-   its last answer again.
-4. The chat keeps the folded line, which opens to the whole plan, until the agent posts a new plan or the store drops it (14 days).
+This is a view of the current plan. Clearing it, replacing it or reaching the store's
+14-day retention limit removes that view. The renderer never clears a plan on completion.
 
-A plan with a failed, blocked, waiting or open step never folds by itself. Why: a finished 5 of 5
-plan sat on the owner's card until it was cleared by hand, because the chat showed every plan whole
-and the card kept finished ones for 12 hours. Each phase change is one timer to the next change, not a ticking clock.
+The board still uses `planPhase`. The card shows the whole plan for one minute, then folds
+it to one line. After that minute it leaves the card if the owner has seen it in chat
+(`web/src/plans/settle.ts`), or after an hour regardless. An unfinished plan never folds
+automatically.
 
 ## Tools
 
