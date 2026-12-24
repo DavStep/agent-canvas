@@ -49,7 +49,7 @@ npm run install-app
 
 ## What agents can do
 
-New chats start in **Auto**, which uses each agent’s own approval rules. **Strict** runs shell commands in a sandbox and asks more often. **Full access** skips the prompts, and only you can turn it on. The [permissions guide](docs/safety.md) covers the differences between agents and what the sandbox doesn’t reach.
+New chats start in **Auto** unless you change the default in Settings. **Strict** runs shell commands in a sandbox and asks more often. Only you can enable **Full access**, which skips routine approvals for commands and edits. Sending work to another project still needs your approval. The [permissions guide](docs/safety.md) covers the differences between agents and what the sandbox doesn’t reach.
 
 The play button runs your project’s own command with your user permissions, like running it in Terminal.
 
