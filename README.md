@@ -1,26 +1,40 @@
 # Agent Canvas
 
-Run Claude Code and Codex side by side on your Mac. See what’s running in each project, answer questions and review changes from one board.
-
-**[Download for Mac](https://github.com/DavStep/agent-canvas/releases/download/v0.4.24/agent-canvas-macos-arm64.dmg)** · Apple silicon · macOS 13+ · [Latest release](https://github.com/DavStep/agent-canvas/releases/latest)
+Run Claude Code and Codex on one Mac board, with the app they’re building open beside them.
 
 <picture>
-  <source media="(max-width: 700px)" srcset="docs/media/trail-atlas-cards.png">
-  <img src="docs/media/trail-atlas-board.png" alt="Trail Atlas board showing a project plan, a question about offline maps, completed trail search and running map tile tests.">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/moonwake-board.png">
+  <img src="docs/media/moonwake-preview.gif" width="720" alt="A small sailing game running on the Agent Canvas board. A click on Set sail sends the boat across a moonlit bay, trailing lanterns, while four agent cards and an orchestrator show Working.">
 </picture>
 
-*In this sample project, Codex asks how much of the map to save while Claude tests the tile cache.*
+*Moonwake is a sample game I use for demos. You can play it, but the agent activity around it is simulated.*
+
+**[Download v0.4.24 for Mac](https://github.com/DavStep/agent-canvas/releases/download/v0.4.24/agent-canvas-macos-arm64.dmg)** · Apple silicon · macOS 13+ · [All releases](https://github.com/DavStep/agent-canvas/releases)
+
+## What it’s like to use
+
+Say you’re making a little sailing game. You ask the project’s **Orchestrator** for a moonlit crossing, and it splits the work into a plan: draw the islands, animate the tide, light the lanterns. Each step links to the chat doing it.
+
+Press play in the project header and the game opens on the board. You can sail around while the agents keep working. When one gets stuck on a decision, its card turns amber. Open it, pick “Warm gold” and it carries on.
+
+<img src="docs/media/moonwake-question.png" width="655" alt="A plan with one of three steps done. The Light the lanterns step has an amber mark, and its card beside the plan says Question. Animate the tide is still working.">
+
+*The same sample project, with one agent waiting for an answer.*
+
+I’m building Agent Canvas in the open, and I use it to work on Agent Canvas. It’s free and MIT licensed. It changes often, so expect some rough edges. If something breaks or feels awkward, [open an issue](https://github.com/DavStep/agent-canvas/issues).
 
 ## Get started
 
 1. Open the downloaded DMG and drag **Agent canvas** to Applications.
-2. Sign in to one agent. For [Codex CLI](https://developers.openai.com/codex/cli/), run `codex login`. For [Claude Code](https://code.claude.com/docs/en/quickstart), run `claude` and enter `/login`. You can also [connect an ACP agent](docs/acp.md).
+2. Sign in to at least one agent. For [Codex CLI](https://developers.openai.com/codex/cli/), run `codex login`. For [Claude Code](https://code.claude.com/docs/en/quickstart), run `claude` and enter `/login`. You can also [connect an ACP agent](docs/acp.md).
 3. Open **Agent canvas**. Select an existing session or press **⌘N** to choose an agent and project folder for a new chat.
 
 The app isn’t notarized. If macOS blocks the first launch, see [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445).
 
+The images above come from the `dev` branch, which is ahead of the download. The green count above the project, for example, isn’t in v0.4.24. The [changelog](CHANGELOG.md) lists what has changed since.
+
 <details>
-<summary>Build from source</summary>
+<summary>Build the current version from source</summary>
 
 Install Git, the Xcode Command Line Tools and Node.js 24 or later. Run these commands in Terminal to build from `dev` and install the app in Applications.
 
@@ -33,17 +47,16 @@ npm run install-app
 
 </details>
 
-## Follow a task from plan to review
+## What agents can do
 
-- Ask the project **Orchestrator** to split a task into steps. Select a linked step to open its chat.
-- [Link sessions](docs/links.md) to start a review when implementation finishes, or save a sequence as a [reusable workflow](docs/workflows.md).
-- Open a linked board to follow related chats together. **Back** returns to your previous view.
-- [Ask another project](docs/project-requests.md) a question or request work. Review the destination and message before sending.
-- Open a card to answer a question or approve a tool call. When the session finishes, expand **Process** to inspect edits and commands.
+New chats start in **Auto**, which uses each agent’s own approval rules. **Strict** runs shell commands in a sandbox and asks more often. **Full access** skips the prompts, and only you can turn it on. The [permissions guide](docs/safety.md) covers the differences between agents and what the sandbox doesn’t reach.
 
-<p align="center">
-  <img src="docs/media/trail-search-chat.png" width="508" alt="Claude’s finished Trail search chat with Process expanded to show the TrailIndex.swift edit and swift test command."><br>
-  <em>Trail search passed all 12 tests.</em>
-</p>
+The play button runs your project’s own command with your user permissions, like running it in Terminal.
 
-[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party credits](NOTICE)
+## More to try
+
+- [Run a project](docs/project-run.md) on the board, at phone, tablet or desktop size.
+- [Link sessions](docs/links.md) so a review starts when the implementation finishes, or save the sequence as a [workflow](docs/workflows.md).
+- [Ask another project](docs/project-requests.md) a question. You approve the destination and message before it’s sent.
+
+[Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md) · [MIT license](LICENSE) · [Third-party credits](NOTICE)
