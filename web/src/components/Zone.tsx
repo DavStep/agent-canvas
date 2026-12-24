@@ -19,7 +19,7 @@ import { DRAG_THRESHOLD, trackDrag } from '../canvas/drag.ts';
 import { useSlotSettings } from '../canvas/slotSettings.ts';
 import { readSlots } from '../canvas/stackCards.ts';
 import { wrapSlots } from '../canvas/cardSlots.ts';
-import { COLUMN_GAP, COLUMN_STEP, type TileBox } from '../canvas/zoneFlow.ts';
+import { COLUMN_GAP, COLUMN_STEP, COLUMN_W, type TileBox } from '../canvas/zoneFlow.ts';
 import { useTileLive } from '../preview/boardTile.ts';
 import { zoneGeometry, PREVIEW_ID } from '../board/zoneGeometry.ts';
 import { useItemLive } from '../board/itemLive.ts';
@@ -282,11 +282,36 @@ export function Zone({
     return list;
   }, [sessions, byId, slotKey, slots?.earlier, outside, limit, cardH, chips, infraTasks, pinnedId, pinSlot, coordinator, linkedBoards]);
   // Search temporarily reveals matching older chats without saving a different zone preference.
-  const folded = slots?.earlier.filter((id) => id !== pinnedId && !infraTasks?.has(id) && byId.has(id)) ?? [];
-  const foldShown = folded.length > 0 && (foldOpen || (search !== dismissedSearch && search?.cards !== undefined && folded.some((id) => search.cards!.has(id))));
+  const olderIds = slots?.earlier.filter((id) => id !== pinnedId && !infraTasks?.has(id) && byId.has(id)) ?? [];
+  const foldShown = olderIds.length > 0 && (foldOpen || (search !== dismissedSearch && search?.cards !== undefined && olderIds.some((id) => search.cards!.has(id))));
   const foldCards = useRef<HTMLDivElement>(null);
   const [keepFold, setKeepFold] = useState(false);
-  const drawFold = folded.length > 0 && (foldShown || keepFold);
+  const drawFold = olderIds.length > 0 && (foldShown || keepFold);
+  // Saved slots decide membership. Rank on expansion (including search) and keep
+  // a separate shown order so an open fold stays as stable as the grid.
+  const olderOrder = useRef<{ version?: number; shown?: ShownOrder }>({});
+  const olderKey = drawFold && JSON.stringify(conversations && selectedId === null
+    ? olderIds.map(id => [id, stateTier({ id, session: byId.get(id) })]) : olderIds);
+  // Run snapshots can replace every edge even while reading. Only local link changes matter.
+  const olderEdges = useMemo(() => {
+    if (!drawFold || !sectionLinks?.length) return [];
+    const ids = new Set(olderIds);
+    return sectionLinks.filter(e => ids.has(e.from) && ids.has(e.to)).map(({ from, to }) => ({ from, to }));
+  }, [olderKey, sectionLinks]);
+  const olderTopology = JSON.stringify(olderEdges);
+  const folded = useMemo(() => {
+    if (!drawFold || !conversations || olderOrder.current.version !== orderVersion) {
+      olderOrder.current = { version: orderVersion };
+    }
+    if (!drawFold || (!conversations && !slots?.packed)) return undefined;
+    const chats = olderIds.map(id => ({ id, session: byId.get(id) }));
+    const sections = conversations
+      ? conversationSections(chats, olderEdges, conversations, null, olderOrder.current)
+      : familySections(chats, olderEdges);
+    return sections.flatMap(section => section.families.flat());
+  }, [drawFold, olderKey, olderTopology, conversations?.pins, conversations?.messages, !!conversations, slots?.packed, orderVersion]) ?? olderIds;
+  const olderColumns = drawFold && Math.max(1, Math.min(folded.length,
+    limit ?? items.reduce((n, it) => Math.max(n, (it.col ?? 0) + 1), 0)));
   useLayoutEffect(() => {
     if (foldShown) { setKeepFold(true); return; }
     if (!keepFold) return;
@@ -581,24 +606,21 @@ export function Zone({
             title={foldShown ? 'Fold idle sessions away' : 'Show idle sessions untouched for a while'}
             onToggle={() => toggleOlder(!foldShown)} />
           {drawFold && (
-            <div className="cards zone-earlier-cards" ref={foldCards} inert={!foldShown}>
-              {Array.from({ length: Math.max(1, Math.min(folded.length, limit ?? items.reduce((n, it) => Math.max(n, (it.col ?? 0) + 1), 0))) }).map((_, col, all) => (
-                <div className="col" key={col}>
-                  {folded.filter((_, i) => i % all.length === col).map((id) => (
-                    <Card
-                      key={id}
-                      session={byId.get(id)!}
-                      conversation={conversations && { message: conversations.messages[id], pinned: conversations.pins.includes(id) }}
-                      selected={id === selectedId}
-                      now={now}
-                      onSelect={onSelect}
-                      onPointerDown={onCardPointerDown ? (e) => onCardPointerDown(id, e) : undefined}
-                      dragging={dragCard === id}
-                      index={0}
-                      searchClass={searchClass(search, id, search?.cards)}
-                    />
-                  ))}
-                </div>
+            <div className="cards zone-earlier-cards" ref={foldCards} inert={!foldShown}
+              style={{ gridTemplateColumns: `repeat(${olderColumns}, ${COLUMN_W}px)` }}>
+              {folded.map((id, index) => (
+                <Card
+                  key={id}
+                  session={byId.get(id)!}
+                  conversation={conversations && { message: conversations.messages[id], pinned: conversations.pins.includes(id) }}
+                  selected={id === selectedId}
+                  now={now}
+                  onSelect={onSelect}
+                  onPointerDown={onCardPointerDown ? (e) => onCardPointerDown(id, e) : undefined}
+                  dragging={dragCard === id}
+                  index={index}
+                  searchClass={searchClass(search, id, search?.cards)}
+                />
               ))}
             </div>
           )}

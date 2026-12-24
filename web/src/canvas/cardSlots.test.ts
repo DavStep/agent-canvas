@@ -149,6 +149,20 @@ describe('card slots: Tidy, undo, auto-tidy and drag', () => {
     expect(after.columns).toEqual([['pinned', 'done', 'idle-new'], ['blocked', 'working'], ['question', 'idle-opened']]);
   });
 
+  it('uses the same Tidy reading order for saved, newly folded and projected Older chats', () => {
+    const cards = ['a', 'b', 'c', 'sent', 'opened', 'done', 'pin'].map((id, i) => session({
+      id, stopped: id === 'done' ? true : undefined, startedAt: i === 2 ? 10 : 1, stateSince: NOW - 2 * DAY,
+    }));
+    const saved = { columns: [['opened', 'done', 'pin']], earlier: ['a', 'c', 'b', 'sent'] };
+    const prefs = ctx({ pins: ['pin'], seen: { opened: { opened: NOW }, messages: { sent: NOW - 1 } } });
+    const unfolded = tidyZone(saved, cards, { ...prefs, foldAfterMs: null });
+    const reading = unfolded.columns[0]!.flatMap((_, row) => unfolded.columns.flatMap(col => col.slice(row, row + 1)));
+    expect(reading).toEqual(['pin', 'done', 'opened', 'sent', 'c', 'a', 'b']);
+    expect(tidyZone(saved, cards, prefs).earlier).toEqual(reading);
+    const present = new Set(reading);
+    expect(shownSlots(unfolded, present, present).earlier).toEqual(reading);
+  });
+
   it('auto-tidy applies only while away, and only when the owner turned it on', () => {
     const cards = [session({ id: 'a', stateSince: NOW - 9 }), session({ id: 'b', stateSince: NOW })];
     const saved: ZoneSlots = { columns: [['a'], ['b']], earlier: [] };

@@ -33,8 +33,6 @@ export const isAged = (s: Pick<SessionView, 'state' | 'stateSince' | 'lastPrompt
 /** Newest first: the latest start, then id, so equal starts keep one order. */
 const newestFirst = (a: SessionView, b: SessionView): number =>
   b.startedAt - a.startedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-/** The latest activity first: the latest state change, then the latest start, then id. */
-const recentFirst = (a: SessionView, b: SessionView): number => b.stateSince - a.stateSince || newestFirst(a, b);
 
 /** A layout from before slots: the order it showed (state, then recency, in shortest-column
     stacks), frozen. `heightOf` is the card height the zone first draws with. */
@@ -123,20 +121,21 @@ const keepSame = (saved: ZoneSlots | undefined, next: ZoneSlots): ZoneSlots =>
     working, idle, then the one last interacted with), read left to right, row by row; idle cards
     untouched for long folded (when folding is on). Holes go. */
 export function tidyZone(slots: ZoneSlots, cards: SessionView[], ctx: Pick<ArrangeContext, 'now' | 'foldAfterMs' | 'keep' | 'pins' | 'seen'>): ZoneSlots {
-  const aged = (s: SessionView): boolean => !slots.frames?.[s.id]?.outside && !ctx.keep?.has(s.id) && isAged(s, ctx.now, ctx.foldAfterMs);
-  const present = new Set(cards.map((s) => s.id));
   const outside = cards.filter(s => slots.frames?.[s.id]?.outside);
-  const shown = sortCards(cards.filter(s => !slots.frames?.[s.id]?.outside && !aged(s)), ctx.pins, ctx.seen);
+  const ranked = sortCards(cards.filter(s => !slots.frames?.[s.id]?.outside), ctx.pins, ctx.seen);
+  const shown: string[] = [], earlier: string[] = [];
+  for (const s of ranked) {
+    const aged = !ctx.keep?.has(s.id) && isAged(s, ctx.now, ctx.foldAfterMs);
+    (aged ? earlier : shown).push(s.id);
+  }
   const cols = columnsWanted(shown.length);
   const columns: string[][] = Array.from({ length: cols }, () => []);
-  shown.forEach((s, i) => columns[i % cols]!.push(s.id));
+  shown.forEach((id, i) => columns[i % cols]!.push(id));
   // Keep a slot for the overview, after the sorted rows so it costs no grid space.
   if (outside.length && !columns.length) columns.push([]);
   outside.forEach((s, i) => columns[i % columns.length]!.push(s.id));
-  const folded = new Set(cards.filter(aged).map((s) => s.id));
-  const earlier = [...slots.earlier.filter((id) => folded.has(id)), ...cards.filter((s) => folded.has(s.id) && !slots.earlier.includes(s.id)).sort(recentFirst).map((s) => s.id)];
   const frames = Object.fromEntries(Object.entries(slots.frames ?? {}).filter(([, frame]) => frame.outside));
-  return cleanZoneSlots({ columns, earlier: earlier.filter((id) => present.has(id)), packed: true, frames });
+  return cleanZoneSlots({ columns, earlier, packed: true, frames });
 }
 
 /** A card dragged to column `col`, before the card `before` (null: the column's end). A column
@@ -158,12 +157,16 @@ export function shownSlots(slots: ZoneSlots, present: ReadonlySet<string>, older
   // Chats can age while the board stays open. Project them into the same group without
   // rewriting manual positions or waiting for a restart or an away tidy.
   const earlier = slots.earlier.filter(id => present.has(id));
-  const columns = slots.columns.map(column => column.filter(id => {
-    if (!present.has(id)) return false;
-    if (slots.frames?.[id]?.outside || !older?.has(id)) return true;
-    earlier.push(id);
-    return false;
-  }));
+  // Visit slots in reading order, as arrangeZone does on startup. In particular, a
+  // packed Tidy with folding disabled stores even the Older rows across columns.
+  const columns = slots.columns.map((): string[] => []);
+  const rows = slots.columns.reduce((n, column) => Math.max(n, column.length), 0);
+  for (let row = 0; row < rows; row++) for (let col = 0; col < columns.length; col++) {
+    const id = slots.columns[col]![row];
+    if (id === undefined || !present.has(id)) continue;
+    if (!slots.frames?.[id]?.outside && older?.has(id)) earlier.push(id);
+    else columns[col]!.push(id);
+  }
   while (columns.length > 0 && columns[columns.length - 1]!.length === 0) columns.pop();
   return { ...slots, columns, earlier };
 }
